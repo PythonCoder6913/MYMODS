@@ -1,0 +1,1 @@
+globalThis.pvTest = "loaded";

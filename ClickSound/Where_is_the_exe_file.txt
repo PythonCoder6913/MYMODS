@@ -1,0 +1,2 @@
+Location:
+C:\Users\bachn\MYMODS\ClickSound\dist

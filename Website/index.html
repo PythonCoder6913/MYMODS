@@ -1,0 +1,64 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MYMODS | Discover Mods</title>
+    <link rel="stylesheet" href="css/style.css">
+    <script src="js/app.js" defer></script>
+</head>
+<body>
+    <header class="navbar">
+        <a href="index.html" class="logo">MYMODS<span>.</span></a>
+        <nav>
+            <a href="#projects">Projects</a>
+            <a href="#about">About</a>
+        </nav>
+    </header>
+
+    <main>
+        <section class="hero">
+            <p class="eyebrow">THE MOD LIBRARY</p>
+            <h1>Discover your next <span>favorite mod.</span></h1>
+            <p class="hero-description">
+                Explore useful tools and custom experiences built by MYMODS.
+            </p>
+
+            <div class="search-box">
+                <span>⌕</span>
+                <input
+                    type="search"
+                    id="searchInput"
+                    placeholder="Search mods..."
+                    autocomplete="off"
+                >
+            </div>
+        </section>
+
+        <section class="projects" id="projects">
+            <div class="section-heading">
+                <div>
+                    <p class="eyebrow">EXPLORE</p>
+                    <h2>All mods</h2>
+                </div>
+                <span id="modCount">3 projects</span>
+            </div>
+
+            <div class="mod-list" id="modList">
+                <!-- Mod cards will be rendered by app.js -->
+            </div>
+
+            <p class="empty-message" id="emptyMessage" hidden>
+                No mods found. Try another search.
+            </p>
+        </section>
+    </main>
+
+    <footer id="about">
+        <a href="#" class="logo">MYMODS<span>.</span></a>
+        <p>Built with purpose.</p>
+        <small>© 2026 MYMODS. All rights reserved.</small>
+    </footer>
+</body>
+</html>

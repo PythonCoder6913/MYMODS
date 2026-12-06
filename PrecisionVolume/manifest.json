@@ -1,0 +1,32 @@
+{
+  "icons": {
+    "16": "icons/PrecisionVolumelogo16.png",
+    "32": "icons/PrecisionVolumelogo32.png",
+    "48": "icons/PrecisionVolumelogo48.png",
+    "128": "icons/PrecisionVolumelogo128.png"
+  },
+  "manifest_version": 3,
+  "name": "PrecisionVolume",
+  "version": "1.0.0",
+  "description": "Precise audio volume control for websites.",
+  "minimum_chrome_version": "116",
+  "permissions": [
+      "storage",
+      "tabs",
+      "tabCapture",
+      "offscreen",
+      "alarms"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "PrecisionVolume",
+    "default_icon": {
+      "16": "icons/PrecisionVolumelogo16.png",
+      "32": "icons/PrecisionVolumelogo32.png"
+    }
+  }
+}

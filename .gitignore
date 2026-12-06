@@ -1,0 +1,11 @@
+﻿Add-Content .gitignore "`n# Local machine settings`nClickSound/settings.json"
+# Local machine settings
+ClickSound/settings.json
+
+# Generated and installed files
+__pycache__/
+build/
+dist/
+node_modules/
+.venv/
+venv/

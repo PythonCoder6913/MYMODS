@@ -1,0 +1,180 @@
+
+* {
+    box-sizing: border-box;
+}
+
+body {
+    width: 320px;
+    margin: 0;
+    background: #111318;
+    color: #f1f3f5;
+    font-family: "Segoe UI", sans-serif;
+}
+
+.container {
+    padding: 20px;
+}
+
+header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 28px;
+}
+
+.logo img {
+    width: 32px;
+    height: 32px;
+    object-fit: contain;
+}
+
+h1 {
+    font-size: 16px;
+    margin: 0;
+}
+
+header p {
+    color: #9298a5;
+    font-size: 11px;
+    margin: 4px 0 0;
+}
+
+.volume-heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 18px;
+}
+
+#volumeDisplay {
+    color: #9b91ff;
+    font-size: 24px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+
+input[type="range"] {
+    width: 100%;
+    accent-color: #8275ff;
+    cursor: pointer;
+}
+
+.range-labels {
+    display: flex;
+    justify-content: space-between;
+    color: #9298a5;
+    font-size: 10px;
+    margin-top: 8px;
+}
+
+.input-container {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 20px;
+    padding: 10px 12px;
+    background: #20232b;
+    border: 1px solid #343844;
+    border-radius: 9px;
+}
+
+#volumeInput {
+    width: 100%;
+    border: none;
+    outline: none;
+    background: transparent;
+    color: white;
+    font-size: 17px;
+}
+
+.input-container span {
+    color: #a3a8b3;
+}
+
+.controls {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 9px;
+    margin-top: 24px;
+}
+
+button {
+    border: none;
+    border-radius: 9px;
+    padding: 11px;
+    background: #292d37;
+    color: white;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+button:hover {
+    filter: brightness(1.2);
+}
+
+button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+button.primary {
+    grid-column: span 2;
+    background: #6558e8;
+}
+
+footer {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 22px;
+    color: #a3a8b3;
+    font-size: 12px;
+}
+
+#statusIndicator {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #777;
+}
+
+#statusIndicator.active {
+    background: #35d07f;
+}
+
+#errorMessage {
+    color: #ff7777;
+    font-size: 11px;
+    line-height: 1.4;
+}
+
+.debug-section {
+    margin-top: 12px;
+    padding-top: 10px;
+    border-top: 1px solid #444;
+}
+
+.debug-section summary {
+    cursor: pointer;
+    font-weight: bold;
+    margin-bottom: 8px;
+}
+
+#refreshLogsButton {
+    margin: 8px 0;
+    padding: 6px 10px;
+    cursor: pointer;
+}
+
+#debugLog {
+    max-height: 220px;
+    overflow-y: auto;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font-size: 11px;
+    line-height: 1.5;
+    background: #222;
+    color: #eee;
+    padding: 8px;
+    border-radius: 5px;
+}
