@@ -7,7 +7,8 @@ a = Analysis(
     binaries=[],
     datas=[
         ('assets/MouseDown.wav', 'assets'),
-        ('assets/MouseUp.wav', 'assets')
+        ('assets/MouseUp.wav', 'assets'),
+        ('icons/ClickSound.ico', 'icons')
     ],
     hiddenimports=[],
     hookspath=[],
@@ -26,6 +27,7 @@ exe = EXE(
     a.datas,
     [],
     name='ClickSound',
+    icon='icons/ClickSound.ico',
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,

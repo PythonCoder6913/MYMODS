@@ -1,8 +1,24 @@
+
 {
   "manifest_version": 3,
   "name": "Google New Tab",
   "version": "1.0",
   "description": "Open Google when opening a new tab.",
+
+  "icons": {
+    "16": "icons/GoogleNewTablogo16.png",
+    "48": "icons/GoogleNewTablogo48.png",
+    "128": "icons/GoogleNewTablogo128.png"
+  },
+
+  "action": {
+    "default_icon": {
+      "16": "icons/GoogleNewTablogo16.png",
+      "48": "icons/GoogleNewTablogo48.png",
+      "128": "icons/GoogleNewTablogo128.png"
+    }
+  },
+
   "chrome_url_overrides": {
     "newtab": "newtab.html"
   }

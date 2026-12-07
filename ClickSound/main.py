@@ -8,13 +8,13 @@ from convert_audio import (
 
 from PySide6.QtCore import Qt, QTimer, QLockFile
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
-
+from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget,
     QVBoxLayout, QHBoxLayout, QLabel,
     QCheckBox, QPushButton, QSlider,
     QFileDialog, QSystemTrayIcon, QMenu,
-    QMessageBox, QStyle, QComboBox
+    QMessageBox, QComboBox
 )
 
 from pathlib import Path
@@ -22,6 +22,14 @@ from audio import AudioPlayer
 from mouse_listener import MouseListener
 from settings import Settings
 
+def resource_path(relative_path):
+    base_path = getattr(
+        sys,
+        "_MEIPASS",
+        Path(__file__).resolve().parent
+    )
+
+    return str(Path(base_path) / relative_path)
 
 class ClickSoundApp(QMainWindow):
 
@@ -29,6 +37,9 @@ class ClickSoundApp(QMainWindow):
         super().__init__()
 
         self.setWindowTitle("ClickSound")
+        self.setWindowIcon(
+            QIcon(resource_path("icons/ClickSound.ico"))
+        )
         self.setMinimumSize(400, 310)
 
         # Initialize modules
@@ -380,9 +391,7 @@ class ClickSoundApp(QMainWindow):
             self.update_browse_visibility()
 
     def build_tray(self):
-        icon = self.style().standardIcon(
-            QStyle.StandardPixmap.SP_ComputerIcon
-        )
+        icon = self.windowIcon()
 
         self.tray = QSystemTrayIcon(icon, self)
         self.tray.setToolTip("ClickSound")
