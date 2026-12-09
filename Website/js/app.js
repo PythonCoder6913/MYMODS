@@ -174,6 +174,8 @@ homeLoginForm.addEventListener("submit", async (event) => {
                 email,
                 password,
                 options: {
+                    emailRedirectTo:
+                        `${window.location.origin}/MYMODS/`,
                     data: {
                         username,
                         display_name: username
