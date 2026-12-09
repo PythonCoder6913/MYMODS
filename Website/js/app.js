@@ -99,7 +99,7 @@ forgotPasswordButton.addEventListener("click", async () => {
         const { error } = await supabase.auth
             .resetPasswordForEmail(email, {
                 redirectTo:
-                    `${window.location.origin}/Website/reset-password.html`
+                    `${window.location.origin}/MYMODS/reset-password.html`
             });
 
         if (error) {
