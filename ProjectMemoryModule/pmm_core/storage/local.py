@@ -1,10 +1,11 @@
-
+import hashlib
 import json
 import os
 import re
 import shutil
 import threading
 from contextlib import contextmanager
+from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
@@ -33,6 +34,11 @@ class LocalStorage(StorageProvider):
         self.projects_dir.mkdir(parents=True, exist_ok=True)
         self.locks_dir.mkdir(parents=True, exist_ok=True)
 
+        # The storage layout itself must not redirect writes outside root.
+        for directory in (self.global_dir, self.projects_dir, self.locks_dir):
+            if not directory.resolve().is_relative_to(self.root):
+                raise ValueError("Storage directory escapes the storage root.")
+
     @classmethod
     def _validate_id(cls, value: str, field_name: str) -> None:
         if not isinstance(value, str):
@@ -51,32 +57,42 @@ class LocalStorage(StorageProvider):
 
         if scope == MemoryScope.GLOBAL:
             if project_id is not None:
-                raise ValueError(
-                    "Global memory cannot have a project_id."
-                )
+                raise ValueError("Global memory cannot have a project_id.")
             base_dir = self.global_dir
+            allowed_base = self.global_dir.resolve()
 
         elif scope == MemoryScope.PROJECT:
             if project_id is None:
-                raise ValueError(
-                    "Project memory requires a project_id."
-                )
+                raise ValueError("Project memory requires a project_id.")
 
             self._validate_id(project_id, "project_id")
+            allowed_base = self.projects_dir.resolve()
             base_dir = self.projects_dir / project_id
+
+            # Check the project directory independently. Resolving only the
+            # final memory path would accept a project-directory symlink.
+            resolved_project = base_dir.resolve()
+            if not resolved_project.is_relative_to(allowed_base):
+                raise ValueError("Project path escapes the storage root.")
 
         else:
             raise ValueError("Unsupported memory scope.")
 
         resolved_base = base_dir.resolve()
-        resolved_entry = (base_dir / memory_id).resolve()
+        if not resolved_base.is_relative_to(allowed_base):
+            raise ValueError("Storage path escapes its allowed directory.")
+
+        candidate = base_dir / memory_id
+        resolved_entry = candidate.resolve()
 
         if not resolved_entry.is_relative_to(resolved_base):
-            raise ValueError(
-                "Storage path escapes its allowed directory."
-            )
+            raise ValueError("Storage path escapes its allowed directory.")
 
-        return resolved_entry
+        # Do not allow an entry symlink to alias another memory directory.
+        if candidate.is_symlink():
+            raise ValueError("Memory entry cannot be a symbolic link.")
+
+        return candidate
 
     def _get_lock_key(
         self,
@@ -84,7 +100,6 @@ class LocalStorage(StorageProvider):
         scope: MemoryScope,
         project_id: str | None,
     ) -> str:
-        # Scope and project are included to avoid cross-project collisions.
         return f"{scope.value}:{project_id or ''}:{memory_id}"
 
     @contextmanager
@@ -94,11 +109,7 @@ class LocalStorage(StorageProvider):
         scope: MemoryScope,
         project_id: str | None = None,
     ):
-        """
-        Acquire a thread lock and an OS-level file lock.
-
-        The file lock coordinates separate processes.
-        """
+        """Acquire an in-process lock and a cross-process OS file lock."""
         key = self._get_lock_key(memory_id, scope, project_id)
 
         with self._thread_locks_guard:
@@ -107,9 +118,7 @@ class LocalStorage(StorageProvider):
             )
 
         with thread_lock:
-            lock_name = f"{uuid4().hex}.lock"
-            # Stable lock filename for the same memory.
-            lock_name = f"{__import__('hashlib').sha256(key.encode()).hexdigest()}.lock"
+            lock_name = f"{hashlib.sha256(key.encode()).hexdigest()}.lock"
             lock_path = self.locks_dir / lock_name
 
             with lock_path.open("a+b") as lock_file:
@@ -122,36 +131,20 @@ class LocalStorage(StorageProvider):
                         lock_file.flush()
 
                     lock_file.seek(0)
-                    msvcrt.locking(
-                        lock_file.fileno(),
-                        msvcrt.LK_LOCK,
-                        1,
-                    )
-
+                    msvcrt.locking(lock_file.fileno(), msvcrt.LK_LOCK, 1)
                     try:
                         yield
                     finally:
                         lock_file.seek(0)
-                        msvcrt.locking(
-                            lock_file.fileno(),
-                            msvcrt.LK_UNLCK,
-                            1,
-                        )
+                        msvcrt.locking(lock_file.fileno(), msvcrt.LK_UNLCK, 1)
                 else:
                     import fcntl
 
-                    fcntl.flock(
-                        lock_file.fileno(),
-                        fcntl.LOCK_EX,
-                    )
-
+                    fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX)
                     try:
                         yield
                     finally:
-                        fcntl.flock(
-                            lock_file.fileno(),
-                            fcntl.LOCK_UN,
-                        )
+                        fcntl.flock(lock_file.fileno(), fcntl.LOCK_UN)
 
     def _serialize(self, memory: MemoryEntry) -> dict:
         return {
@@ -170,11 +163,7 @@ class LocalStorage(StorageProvider):
             "updated_at": memory.updated_at.isoformat(),
         }
 
-    def _deserialize(
-        self,
-        metadata: dict,
-        content: str,
-    ) -> MemoryEntry:
+    def _deserialize(self, metadata: dict, content: str) -> MemoryEntry:
         return MemoryEntry(
             id=metadata["id"],
             content=content,
@@ -201,11 +190,7 @@ class LocalStorage(StorageProvider):
         finally:
             os.close(fd)
 
-    def _write_entry(
-        self,
-        entry_dir: Path,
-        memory: MemoryEntry,
-    ) -> None:
+    def _write_entry(self, entry_dir: Path, memory: MemoryEntry) -> None:
         entry_dir.mkdir(parents=True, exist_ok=True)
 
         generations_dir = entry_dir / "generations"
@@ -214,7 +199,6 @@ class LocalStorage(StorageProvider):
         generation_id = uuid4().hex
         staging_dir = generations_dir / f".staging-{generation_id}"
         generation_dir = generations_dir / generation_id
-
         pointer_temp = entry_dir / f".current-{generation_id}.tmp"
         pointer_path = entry_dir / "current.json"
 
@@ -240,7 +224,6 @@ class LocalStorage(StorageProvider):
                 os.fsync(file.fileno())
 
             self._fsync_directory(staging_dir)
-
             os.replace(staging_dir, generation_dir)
             self._fsync_directory(generations_dir)
 
@@ -255,52 +238,44 @@ class LocalStorage(StorageProvider):
         finally:
             if staging_dir.exists():
                 shutil.rmtree(staging_dir)
-
             if pointer_temp.exists():
                 pointer_temp.unlink()
 
     def create_memory(self, memory: MemoryEntry) -> None:
         entry_dir = self._get_entry_dir(
-            memory.id,
-            memory.scope,
-            memory.project_id,
+            memory.id, memory.scope, memory.project_id
         )
 
-        with self._memory_lock(
-            memory.id,
-            memory.scope,
-            memory.project_id,
-        ):
+        with self._memory_lock(memory.id, memory.scope, memory.project_id):
             if entry_dir.exists():
-                raise FileExistsError(
-                    f"Memory already exists: {memory.id}"
-                )
+                raise FileExistsError(f"Memory already exists: {memory.id}")
 
-            self._write_entry(entry_dir, memory)
+            try:
+                self._write_entry(entry_dir, memory)
+            except BaseException:
+                # This path did not exist before this locked create. Remove
+                # only the incomplete directory created by this attempt.
+                if entry_dir.exists() and not entry_dir.is_symlink():
+                    shutil.rmtree(entry_dir)
+                raise
 
-    def read_memory(
+    def _read_memory_unlocked(
         self,
         memory_id: str,
         scope: MemoryScope,
         project_id: str | None = None,
     ) -> MemoryEntry | None:
-        entry_dir = self._get_entry_dir(
-            memory_id,
-            scope,
-            project_id,
-        )
-
+        entry_dir = self._get_entry_dir(memory_id, scope, project_id)
         pointer_path = entry_dir / "current.json"
 
         if not pointer_path.is_file():
             return None
 
-        pointer = json.loads(
-            pointer_path.read_text(encoding="utf-8")
-        )
+        pointer = json.loads(pointer_path.read_text(encoding="utf-8"))
+        if not isinstance(pointer, dict):
+            raise ValueError("Invalid storage generation pointer.")
 
         generation_id = pointer.get("generation")
-
         if (
             not isinstance(generation_id, str)
             or not re.fullmatch(r"[0-9a-f]{32}", generation_id)
@@ -308,27 +283,31 @@ class LocalStorage(StorageProvider):
             raise ValueError("Invalid storage generation pointer.")
 
         generation_dir = entry_dir / "generations" / generation_id
-
         metadata_path = generation_dir / "metadata.json"
         content_path = generation_dir / "content.md"
 
         if not metadata_path.is_file() or not content_path.is_file():
             raise RuntimeError("Storage generation is incomplete.")
 
-        metadata = json.loads(
-            metadata_path.read_text(encoding="utf-8")
-        )
+        metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
         content = content_path.read_text(encoding="utf-8")
-
         memory = self._deserialize(metadata, content)
 
         if memory.id != memory_id or memory.scope != scope:
             raise RuntimeError("Stored memory identity mismatch.")
-
         if memory.project_id != project_id:
             raise RuntimeError("Stored project identity mismatch.")
 
         return memory
+
+    def read_memory(
+        self,
+        memory_id: str,
+        scope: MemoryScope,
+        project_id: str | None = None,
+    ) -> MemoryEntry | None:
+        with self._memory_lock(memory_id, scope, project_id):
+            return self._read_memory_unlocked(memory_id, scope, project_id)
 
     def update_memory(
         self,
@@ -336,34 +315,27 @@ class LocalStorage(StorageProvider):
         expected_updated_at: datetime,
     ) -> None:
         entry_dir = self._get_entry_dir(
-            memory.id,
-            memory.scope,
-            memory.project_id,
+            memory.id, memory.scope, memory.project_id
         )
 
-        with self._memory_lock(
-            memory.id,
-            memory.scope,
-            memory.project_id,
-        ):
-            current = self.read_memory(
-                memory.id,
-                memory.scope,
-                memory.project_id,
+        with self._memory_lock(memory.id, memory.scope, memory.project_id):
+            current = self._read_memory_unlocked(
+                memory.id, memory.scope, memory.project_id
             )
 
             if current is None:
-                raise FileNotFoundError(
-                    f"Memory not found: {memory.id}"
-                )
-
+                raise FileNotFoundError(f"Memory not found: {memory.id}")
             if current.updated_at != expected_updated_at:
                 raise RuntimeError(
                     "Memory was modified by another operation."
                 )
 
-            memory.updated_at = datetime.now(timezone.utc)
-            self._write_entry(entry_dir, memory)
+            # Serialize a copy so a failed write never mutates the caller's
+            # timestamp. Publish the new timestamp to the caller on success.
+            updated_at = datetime.now(timezone.utc)
+            persisted_memory = replace(memory, updated_at=updated_at)
+            self._write_entry(entry_dir, persisted_memory)
+            memory.updated_at = updated_at
 
     def delete_memory(
         self,
@@ -371,22 +343,11 @@ class LocalStorage(StorageProvider):
         scope: MemoryScope,
         project_id: str | None = None,
     ) -> None:
-        entry_dir = self._get_entry_dir(
-            memory_id,
-            scope,
-            project_id,
-        )
+        entry_dir = self._get_entry_dir(memory_id, scope, project_id)
 
-        with self._memory_lock(
-            memory_id,
-            scope,
-            project_id,
-        ):
+        with self._memory_lock(memory_id, scope, project_id):
             if not entry_dir.exists():
-                raise FileNotFoundError(
-                    f"Memory not found: {memory_id}"
-                )
-
+                raise FileNotFoundError(f"Memory not found: {memory_id}")
             shutil.rmtree(entry_dir)
 
     def restore_generation(
@@ -396,19 +357,10 @@ class LocalStorage(StorageProvider):
         generation_id: str,
         project_id: str | None = None,
     ) -> None:
-        entry_dir = self._get_entry_dir(
-            memory_id,
-            scope,
-            project_id,
-        )
+        entry_dir = self._get_entry_dir(memory_id, scope, project_id)
 
-        with self._memory_lock(
-            memory_id,
-            scope,
-            project_id,
-        ):
+        with self._memory_lock(memory_id, scope, project_id):
             recovery = StorageRecovery(self.root)
-
             recovery.restore_generation(
                 entry_dir=entry_dir,
                 generation_id=generation_id,
@@ -425,9 +377,7 @@ class LocalStorage(StorageProvider):
 
         if scope == MemoryScope.GLOBAL:
             if project_id is not None:
-                raise ValueError(
-                    "Global memory cannot have a project_id."
-                )
+                raise ValueError("Global memory cannot have a project_id.")
             search_dirs = [self.global_dir]
 
         elif scope == MemoryScope.PROJECT:
@@ -439,13 +389,8 @@ class LocalStorage(StorageProvider):
 
         elif scope is None:
             if project_id is not None:
-                raise ValueError(
-                    "project_id requires PROJECT scope."
-                )
-            search_dirs = [
-                self.global_dir,
-                *self.projects_dir.iterdir(),
-            ]
+                raise ValueError("project_id requires PROJECT scope.")
+            search_dirs = [self.global_dir, *self.projects_dir.iterdir()]
 
         else:
             raise ValueError("Unsupported memory scope.")
@@ -454,29 +399,33 @@ class LocalStorage(StorageProvider):
             if not directory.is_dir():
                 continue
 
-            if scope == MemoryScope.GLOBAL:
-                for entry_dir in directory.iterdir():
-                    if not entry_dir.is_dir():
+            directory_scope = (
+                MemoryScope.GLOBAL
+                if directory == self.global_dir
+                else MemoryScope.PROJECT
+            )
+            directory_project_id = (
+                None if directory_scope == MemoryScope.GLOBAL else directory.name
+            )
+
+            if directory_scope == MemoryScope.PROJECT:
+                try:
+                    self._validate_id(directory_project_id, "project_id")
+                    resolved = directory.resolve()
+                    if not resolved.is_relative_to(self.projects_dir.resolve()):
                         continue
+                except ValueError:
+                    continue
 
-                    memory = self.read_memory(
-                        entry_dir.name,
-                        MemoryScope.GLOBAL,
-                    )
-                    if memory is not None:
-                        entries.append(memory)
-
-            else:
-                for entry_dir in directory.iterdir():
-                    if not entry_dir.is_dir():
-                        continue
-
-                    memory = self.read_memory(
-                        entry_dir.name,
-                        MemoryScope.PROJECT,
-                        directory.name,
-                    )
-                    if memory is not None:
-                        entries.append(memory)
+            for entry_dir in directory.iterdir():
+                if not entry_dir.is_dir() or entry_dir.is_symlink():
+                    continue
+                memory = self.read_memory(
+                    entry_dir.name,
+                    directory_scope,
+                    directory_project_id,
+                )
+                if memory is not None:
+                    entries.append(memory)
 
         return entries
