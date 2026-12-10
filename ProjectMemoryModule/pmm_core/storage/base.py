@@ -1,7 +1,6 @@
-
 from abc import ABC, abstractmethod
 from datetime import datetime
-
+from anyio import Path
 from ..models import MemoryEntry, MemoryScope
 
 
@@ -9,7 +8,19 @@ class StorageProvider(ABC):
     """
     Abstract interface for all PMM storage providers.
     """
-
+    @abstractmethod
+    def restore_generation(
+        self,
+        memory_id: str,
+        scope: MemoryScope,
+        generation_id: str,
+        project_id: str | None = None
+    ) -> None:
+        """
+        Restore a memory to a previous generation.
+        """
+        raise NotImplementedError
+    
     @abstractmethod
     def create_memory(self, memory: MemoryEntry) -> None:
         """Create a new memory entry."""

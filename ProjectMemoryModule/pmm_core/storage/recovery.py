@@ -16,7 +16,9 @@ class StorageRecovery:
     def restore_generation(
         self,
         entry_dir: str | Path,
-        generation_id: str
+        generation_id: str,
+        expected_scope: str | None = None,
+        expected_project_id: str | None = None
     ) -> None:
         """
         Restore an entry to a previously valid generation.
@@ -41,6 +43,24 @@ class StorageRecovery:
 
         if not self._validate_generation(generation_dir, entry_dir):
             raise ValueError("Generation is invalid or does not exist.")
+
+        metadata_path = generation_dir / "metadata.json"
+        metadata = json.loads(
+            metadata_path.read_text(encoding="utf-8")
+        )
+
+        if expected_scope is not None:
+            if metadata.get("scope") != expected_scope:
+                raise ValueError("Generation scope mismatch.")
+
+        if metadata.get("id") != entry_dir.name:
+            raise ValueError("Generation entry ID mismatch.")
+
+        if (
+            expected_project_id is not None
+            and metadata.get("project_id") != expected_project_id
+        ):
+            raise ValueError("Generation project ID mismatch.")
 
         pointer_path = entry_dir / "current.json"
         temporary_path = entry_dir / f".current-{uuid.uuid4().hex}.tmp"
