@@ -1,4 +1,5 @@
-
+import os
+import uuid
 import json
 import re
 from datetime import datetime
@@ -12,6 +13,54 @@ class StorageRecovery:
     def __init__(self, root: str | Path):
         self.root = Path(root).expanduser().resolve()
 
+    def restore_generation(
+        self,
+        entry_dir: str | Path,
+        generation_id: str
+    ) -> None:
+        """
+        Restore an entry to a previously valid generation.
+
+        This operation only changes the current generation pointer.
+        Existing generations are preserved.
+        """
+
+        entry_dir = Path(entry_dir).resolve()
+
+        if not entry_dir.is_relative_to(self.root):
+            raise ValueError("Entry directory is outside storage root.")
+
+        if not entry_dir.is_dir():
+            raise FileNotFoundError("Entry directory does not exist.")
+
+        if not GENERATION_PATTERN.fullmatch(generation_id):
+            raise ValueError("Invalid generation ID.")
+
+        generations_dir = entry_dir / "generations"
+        generation_dir = generations_dir / generation_id
+
+        if not self._validate_generation(generation_dir, entry_dir):
+            raise ValueError("Generation is invalid or does not exist.")
+
+        pointer_path = entry_dir / "current.json"
+        temporary_path = entry_dir / f".current-{uuid.uuid4().hex}.tmp"
+
+        try:
+            with temporary_path.open("w", encoding="utf-8") as file:
+                json.dump(
+                    {"generation": generation_id},
+                    file,
+                    indent=4
+                )
+                file.flush()
+                os.fsync(file.fileno())
+
+            os.replace(temporary_path, pointer_path)
+
+        finally:
+            if temporary_path.exists():
+                temporary_path.unlink()
+                
     def _validate_generation(self, generation_dir: Path, entry_dir: Path):
         metadata_path = generation_dir / "metadata.json"
         content_path = generation_dir / "content.md"

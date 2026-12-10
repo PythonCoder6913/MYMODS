@@ -30,6 +30,53 @@ class TestStorageRecovery(unittest.TestCase):
             self.storage.global_dir / self.memory.id
         )
 
+    def test_restore_generation(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            storage = LocalStorage(temp_dir)
+            recovery = StorageRecovery(temp_dir)
+
+            memory = MemoryEntry(
+                content="Original content",
+                scope=MemoryScope.GLOBAL
+            )
+
+            storage.create_memory(memory)
+
+            entry_dir = storage._get_entry_dir(
+                memory.id,
+                MemoryScope.GLOBAL
+            )
+
+            first_generation = json.loads(
+                (entry_dir / "current.json").read_text(
+                    encoding="utf-8"
+                )
+            )["generation"]
+
+            current_memory = storage.read_memory(
+                memory.id,
+                MemoryScope.GLOBAL
+            )
+
+            current_memory.content = "Updated content"
+
+            storage.update_memory(
+                current_memory,
+                expected_updated_at=current_memory.updated_at
+            )
+
+            recovery.restore_generation(
+                entry_dir,
+                first_generation
+            )
+
+            restored = storage.read_memory(
+                memory.id,
+                MemoryScope.GLOBAL
+            )
+
+            self.assertEqual(restored.content, "Original content")
+
     def tearDown(self):
         self.temp_dir.cleanup()
 
