@@ -306,8 +306,12 @@ class LocalStorage(StorageProvider):
         scope: MemoryScope,
         project_id: str | None = None,
     ) -> MemoryEntry | None:
+        self._get_entry_dir(memory_id, scope, project_id)
+
         with self._memory_lock(memory_id, scope, project_id):
-            return self._read_memory_unlocked(memory_id, scope, project_id)
+            return self._read_memory_unlocked(
+                memory_id, scope, project_id
+            )
 
     def update_memory(
         self,

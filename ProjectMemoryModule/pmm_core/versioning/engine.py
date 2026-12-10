@@ -27,6 +27,34 @@ class VersioningEngine:
         self.repository = repository
         self.snapshot_interval = snapshot_interval
 
+    def _repair_latest_pointer(
+        self,
+        memory_id: str,
+        version: VersionRecord,
+    ) -> None:
+        latest_id = self.repository.get_latest_version_id(memory_id)
+
+        # Pointer is already correct.
+        if latest_id == version.id:
+            return
+
+        # Initial version: repair only if no pointer exists.
+        if version.parent_version_id is None:
+            if latest_id is None:
+                self.repository.set_latest_version_id(
+                    memory_id,
+                    version.id,
+                )
+            return
+
+        # Repair only when the pointer still references this
+        # version's parent.
+        if latest_id == version.parent_version_id:
+            self.repository.set_latest_version_id(
+                memory_id,
+                version.id,
+            )
+
     @staticmethod
     def _hash(content: str) -> str:
         return hashlib.sha256(
@@ -199,6 +227,8 @@ class VersioningEngine:
                     "Transaction ID was already used "
                     "for different content."
                 )
+            
+            self._repair_latest_pointer(memory_id, existing)
 
             return existing
 
@@ -307,6 +337,8 @@ class VersioningEngine:
                     "Transaction ID was already used "
                     "for different content."
                 )
+            
+            self._repair_latest_pointer(memory_id, existing)
 
             return existing
 
@@ -392,6 +424,8 @@ class VersioningEngine:
                     "Transaction ID was already used "
                     "for a different restore operation."
                 )
+
+            self._repair_latest_pointer(memory_id, existing)
 
             return existing
 
