@@ -1,11 +1,2 @@
-from .models import (
-    MemoryEntry,
-    MemoryScope,
-    MemoryRelationship,
-)
-
-__all__ = [
-    "MemoryEntry",
-    "MemoryScope",
-    "MemoryRelationship",
-]
+from storage_data.models import MemoryEntry, MemoryScope, MemoryRelationship
+__all__ = ["MemoryEntry", "MemoryScope", "MemoryRelationship"]

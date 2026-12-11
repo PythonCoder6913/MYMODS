@@ -1,3 +1,15 @@
+## Source Package Layout
+
+The source tree has three responsibility-based packages:
+
+- `storage_data/`: memory models, version models, and version-history persistence.
+- `storage_operations/`: provider contracts and implementations, CRUD/recovery behavior, and versioning logic.
+- `settings_connection_and_more/`: integration and coordination components, with room for future settings and AI connection adapters (SDK, MCP, API).
+
+Runtime memory data stays outside the source tree in the configured storage root.
+
+---
+
 # PMM Architecture
 
 ## 1. Architectural Overview

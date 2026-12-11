@@ -1,3 +1,15 @@
+## Source Package Layout
+
+PMM source code is grouped into three top-level packages:
+
+- `storage_data/`: memory and version data models, plus version-history persistence.
+- `storage_operations/`: storage provider contracts and implementations, recovery, and versioning operations.
+- `settings_connection_and_more/`: integration and coordination components. Future settings and AI connection adapters (such as SDK, MCP, and API interfaces) belong here.
+
+Actual memory files remain in the runtime storage root configured by the application. They are not stored inside these source-code packages. The existing `pmm_core` paths are retained as compatibility imports.
+
+---
+
 # Project Memory Module (PMM)
 
 **Project Memory Module** is a modular, reusable storage system designed for AI applications.
