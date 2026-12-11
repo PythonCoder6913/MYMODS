@@ -9,7 +9,7 @@ import tempfile
 
 from pathlib import Path
 
-from .models import (
+from .version_models import (
     DeltaOperation,
     MemoryDelta,
     VersionRecord,
