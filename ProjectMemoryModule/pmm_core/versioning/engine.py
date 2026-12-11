@@ -199,8 +199,22 @@ class VersioningEngine:
             depth += 1
 
         return depth
-
+    
     def create_initial_version(
+        self,
+        memory_id: str,
+        content: str,
+        transaction_id: str | None = None,
+    ) -> VersionRecord:
+
+        with self.repository.memory_lock(memory_id):
+            return self._create_initial_version_unlocked(
+                memory_id,
+                content,
+                transaction_id,
+            )
+    
+    def _create_initial_version_unlocked(
         self,
         memory_id: str,
         content: str,
@@ -323,6 +337,20 @@ class VersioningEngine:
         transaction_id: str | None = None,
     ) -> VersionRecord:
 
+        with self.repository.memory_lock(memory_id):
+            return self._create_version_unlocked(
+                memory_id,
+                new_content,
+                transaction_id,
+            )
+
+    def _create_version_unlocked(
+        self,
+        memory_id: str,
+        new_content: str,
+        transaction_id: str | None = None,
+    ) -> VersionRecord:
+
         if not isinstance(new_content, str):
             raise TypeError("Content must be a string.")
 
@@ -407,6 +435,20 @@ class VersioningEngine:
         return version
 
     def restore_version(
+        self,
+        memory_id: str,
+        target_version_id: str,
+        transaction_id: str | None = None,
+    ) -> VersionRecord:
+
+        with self.repository.memory_lock(memory_id):
+            return self._restore_version_unlocked(
+                memory_id,
+                target_version_id,
+                transaction_id,
+            )
+
+    def _restore_version_unlocked(
         self,
         memory_id: str,
         target_version_id: str,

@@ -1,4 +1,6 @@
-
+import hashlib
+import threading
+from contextlib import contextmanager
 from datetime import datetime
 import json
 import os
@@ -20,6 +22,9 @@ ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
 class VersionRepository:
     """Abstract interface for version storage."""
 
+    def memory_lock(self, memory_id: str):
+        raise NotImplementedError
+    
     def save_version(self, version: VersionRecord) -> None:
         raise NotImplementedError
 
@@ -45,11 +50,79 @@ class VersionRepository:
 
 
 class LocalVersionRepository(VersionRepository):
+    _thread_locks: dict[str, threading.RLock] = {}
+    _thread_locks_guard = threading.Lock()
 
     def __init__(self, root: str | Path):
         self.root = Path(root).expanduser().resolve()
         self.root.mkdir(parents=True, exist_ok=True)
+        self.locks_dir = self.root / ".locks"
+        self.locks_dir.mkdir(parents=True, exist_ok=True)
 
+        if not self.locks_dir.resolve().is_relative_to(self.root):
+            raise ValueError("Lock directory escapes repository root.")
+
+    @contextmanager
+    def memory_lock(self, memory_id: str):
+        self._validate_id(memory_id, "memory ID")
+
+        lock_name = hashlib.sha256(
+            memory_id.encode("utf-8")
+        ).hexdigest()
+
+        lock_path = self.locks_dir / f"{lock_name}.lock"
+        lock_key = str(lock_path.resolve())
+
+        with self._thread_locks_guard:
+            thread_lock = self._thread_locks.setdefault(
+                lock_key,
+                threading.RLock()
+            )
+
+        with thread_lock:
+            with lock_path.open("a+b") as lock_file:
+                if os.name == "nt":
+                    import msvcrt
+
+                    lock_file.seek(0)
+
+                    if os.fstat(lock_file.fileno()).st_size == 0:
+                        lock_file.write(b"\0")
+                        lock_file.flush()
+
+                    lock_file.seek(0)
+                    msvcrt.locking(
+                        lock_file.fileno(),
+                        msvcrt.LK_LOCK,
+                        1
+                    )
+
+                    try:
+                        yield
+                    finally:
+                        lock_file.seek(0)
+                        msvcrt.locking(
+                            lock_file.fileno(),
+                            msvcrt.LK_UNLCK,
+                            1
+                        )
+
+                else:
+                    import fcntl
+
+                    fcntl.flock(
+                        lock_file.fileno(),
+                        fcntl.LOCK_EX
+                    )
+
+                    try:
+                        yield
+                    finally:
+                        fcntl.flock(
+                            lock_file.fileno(),
+                            fcntl.LOCK_UN
+                        )
+        
     @staticmethod
     def _validate_id(value: str, name: str) -> None:
         if not isinstance(value, str) or not ID_PATTERN.fullmatch(value):
