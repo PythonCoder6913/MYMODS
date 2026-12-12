@@ -5,9 +5,9 @@ import unittest
 
 from pathlib import Path
 
-from pmm_core.models import MemoryEntry, MemoryScope
-from pmm_core.storage.local import LocalStorage
-from pmm_core.storage.recovery import StorageRecovery
+from storage_data.models import MemoryEntry, MemoryScope
+from storage_operations.local_storage import LocalStorage
+from storage_operations.storage_recovery import StorageRecovery
 
 
 class TestStorageRecovery(unittest.TestCase):

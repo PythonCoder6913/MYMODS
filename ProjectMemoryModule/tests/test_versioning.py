@@ -5,10 +5,8 @@ import unittest
 from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import patch
 
-from pmm_core.versioning import (
-    LocalVersionRepository,
-    VersioningEngine,
-)
+from storage_data.version_repository import LocalVersionRepository
+from storage_operations.versioning_engine import VersioningEngine
 
 
 class TestVersioning(unittest.TestCase):

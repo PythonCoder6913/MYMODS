@@ -1,6 +1,6 @@
 ## Source Package Layout
 
-The source tree has three responsibility-based packages:
+The source tree has exactly three responsibility-based packages. Together, they contain the responsibilities previously described as PMM Core:
 
 - `storage_data/`: memory models, version models, and version-history persistence.
 - `storage_operations/`: provider contracts and implementations, CRUD/recovery behavior, and versioning logic.

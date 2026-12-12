@@ -8,8 +8,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 import storage_operations.local_storage as local_module
-from pmm_core.models import MemoryEntry, MemoryScope
-from pmm_core.storage.local import LocalStorage
+from storage_data.models import MemoryEntry, MemoryScope
+from storage_operations.local_storage import LocalStorage
 
 
 class TestLocalStorageFaultInjection(unittest.TestCase):
