@@ -7,7 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest.mock import patch
 
-import pmm_core.storage.local as local_module
+import storage_operations.local_storage as local_module
 from pmm_core.models import MemoryEntry, MemoryScope
 from pmm_core.storage.local import LocalStorage
 
