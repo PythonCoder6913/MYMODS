@@ -2,8 +2,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from pmm_core import MemoryEntry, MemoryScope
-from pmm_core.storage import LocalStorage
+from storage_data.models import MemoryEntry, MemoryScope
+from storage_operations.local_storage import LocalStorage
 
 
 class TestLocalStorage(unittest.TestCase):

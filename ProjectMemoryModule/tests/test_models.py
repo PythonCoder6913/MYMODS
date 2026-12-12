@@ -1,7 +1,7 @@
 
 import unittest
 
-from pmm_core import (
+from storage_data.models import (
     MemoryEntry,
     MemoryScope,
     MemoryRelationship,

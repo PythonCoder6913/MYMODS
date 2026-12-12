@@ -9,9 +9,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 from unittest.mock import patch
 
-import pmm_core.storage.local as local_module
-from pmm_core.models import MemoryEntry, MemoryScope
-from pmm_core.storage.local import LocalStorage
+import storage_operations.local_storage as local_module
+from storage_data.models import MemoryEntry, MemoryScope
+from storage_operations.local_storage import LocalStorage
 
 
 def make_memory(
