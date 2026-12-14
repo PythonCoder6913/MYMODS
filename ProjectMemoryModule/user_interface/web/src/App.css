@@ -865,3 +865,460 @@ h1 {
   width: 14px;
   height: 14px;
 }
+
+
+/* Global Memory */
+
+.memory-page {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.memory-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.memory-search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: min(100%, 420px);
+  padding: 11px 14px;
+  border: 1px solid var(--border-color, #e5e7eb);
+  border-radius: 9px;
+  color: #8b929d;
+  background: var(--surface-color, #fff);
+}
+
+.memory-search input {
+  width: 100%;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+.memory-count {
+  color: #858b96;
+  font-size: 13px;
+}
+
+.memory-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.memory-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  width: 100%;
+  padding: 18px;
+  text-align: left;
+  border: 1px solid var(--border-color, #e5e7eb);
+  border-radius: 11px;
+  background: var(--surface-color, #fff);
+  cursor: pointer;
+  transition: border-color 0.2s, transform 0.2s;
+}
+
+.memory-card:hover {
+  border-color: #a5b4fc;
+  transform: translateY(-1px);
+}
+
+.memory-card-icon,
+.memory-editor-heading {
+  display: flex;
+  align-items: center;
+}
+
+.memory-card-icon {
+  justify-content: center;
+  flex-shrink: 0;
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  background: #eef2ff;
+  color: #6366f1;
+}
+
+.memory-card-content {
+  min-width: 0;
+}
+
+.memory-card-content h3 {
+  margin: 0 0 6px;
+  color: var(--text-primary, #20242c);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.memory-card-content p {
+  margin: 0 0 10px;
+  color: var(--text-secondary, #737b89);
+  font-size: 13px;
+  line-height: 1.6;
+  overflow: hidden;
+  display: -webkit-box;
+  line-clamp: 2;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.memory-card-content span {
+  color: #9299a4;
+  font-size: 12px;
+}
+
+.memory-editor,
+.memory-detail {
+  padding: 24px;
+  border: 1px solid var(--border-color, #e5e7eb);
+  border-radius: 12px;
+  background: var(--surface-color, #fff);
+}
+
+.memory-editor-heading,
+.memory-detail-heading {
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.memory-editor-heading h2,
+.memory-detail-heading h2 {
+  margin: 0;
+  color: var(--text-primary, #20242c);
+  font-size: 19px;
+}
+
+.memory-editor label {
+  display: block;
+  margin: 18px 0 8px;
+  color: var(--text-primary, #333);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.memory-editor input,
+.memory-editor textarea {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 12px;
+  border: 1px solid var(--border-color, #dfe3e8);
+  border-radius: 8px;
+  outline: none;
+  background: var(--surface-color, #fff);
+  color: var(--text-primary, #20242c);
+  font: inherit;
+}
+
+.memory-editor input:focus,
+.memory-editor textarea:focus {
+  border-color: #818cf8;
+}
+
+.memory-editor textarea {
+  resize: vertical;
+  line-height: 1.6;
+}
+
+.memory-editor-actions,
+.memory-detail-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 20px;
+}
+
+.memory-icon-button,
+.memory-back-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: none;
+  background: transparent;
+  color: #737b89;
+  cursor: pointer;
+}
+
+.memory-back-button {
+  margin-bottom: 22px;
+  padding: 0;
+  font-size: 13px;
+}
+
+.memory-detail-heading p {
+  margin: 8px 0 0;
+  color: #9299a4;
+  font-size: 12px;
+}
+
+.memory-content {
+  padding-top: 20px;
+  border-top: 1px solid var(--border-color, #e5e7eb);
+  color: var(--text-secondary, #555d69);
+  line-height: 1.8;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.secondary-button,
+.danger-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border: 1px solid var(--border-color, #e5e7eb);
+  border-radius: 8px;
+  background: var(--surface-color, #fff);
+  color: var(--text-primary, #333);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.danger-button {
+  color: #dc5555;
+  border-color: #f1d5d5;
+}
+
+.memory-editor-actions .primary-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+@media (max-width: 600px) {
+  .memory-toolbar,
+  .memory-detail-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .memory-search {
+    box-sizing: border-box;
+    width: 100%;
+  }
+
+  .memory-editor,
+  .memory-detail {
+    padding: 16px;
+  }
+}
+
+
+/* Memory folder workspace */
+.memory-workspace {
+  display: grid;
+  grid-template-columns: 230px minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+
+.memory-folder-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 10px;
+  border: 1px solid var(--border-color, #e5e7eb);
+  border-radius: 12px;
+  background: var(--surface-color, #fff);
+}
+
+.memory-folder-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 8px 10px;
+}
+
+.memory-folder-heading h3 {
+  margin: 0;
+  color: var(--text-secondary, #737b89);
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.memory-folder-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-width: 0;
+  padding: 9px 10px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-secondary, #737b89);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.2s, color 0.2s;
+}
+
+.memory-folder-item:hover {
+  background: var(--hover-color, #f3f4f6);
+}
+
+.memory-folder-item.active {
+  background: #eef2ff;
+  color: #4f46e5;
+  font-weight: 600;
+}
+
+.memory-folder-item > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.memory-folder-select {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.memory-folder-select span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.memory-folder-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+
+.memory-folder-item:hover .memory-folder-actions,
+.memory-folder-item:focus-within .memory-folder-actions {
+  opacity: 1;
+}
+
+.memory-folder-actions .memory-icon-button {
+  width: 26px;
+  height: 26px;
+}
+
+.memory-folder-divider {
+  height: 1px;
+  margin: 6px 4px;
+  background: var(--border-color, #e5e7eb);
+}
+
+.memory-main {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+}
+
+.memory-current-folder {
+  margin: 0;
+  color: var(--text-primary, #20242c);
+  font-size: 19px;
+  font-weight: 600;
+}
+
+.memory-main .memory-toolbar {
+  margin-bottom: 2px;
+}
+
+.memory-main .memory-editor {
+  width: 100%;
+}
+
+@media (max-width: 700px) {
+  .memory-workspace {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+
+  .memory-folder-sidebar {
+    padding: 10px;
+  }
+
+  .memory-folder-item {
+    min-height: 40px;
+  }
+
+  .memory-folder-actions {
+    opacity: 1;
+  }
+
+  .memory-main {
+    gap: 14px;
+  }
+
+  .memory-toolbar {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
+
+.project-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  width: 100%;
+}
+
+.project-row .project-item {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.project-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.project-action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted, #888);
+  cursor: pointer;
+}
+
+.project-action:hover {
+  background: var(--surface-hover, #eeeeee);
+  color: var(--text-primary, #222);
+}
+
+.project-action.delete:hover {
+  color: #dc5555;
+}

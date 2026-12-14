@@ -1,55 +1,153 @@
-
-import { useState } from "react";
+import MemoryPage from "./MemoryPage";
+import { useEffect, useState } from "react";
 import {
   Activity,
   ArrowRight,
-  Brain,
+  Plus,
   ChevronDown,
   ChevronRight,
   Database,
   Folder,
   FolderCog,
-  History,
   LayoutDashboard,
-  Plug,
   Settings,
   Workflow,
+  Pencil,
+  Trash2,
 } from "lucide-react";
 import "./App.css";
+import {
+  openMemoryDatabase,
+  requestToPromise,
+  transactionToPromise,
+  STORES,
+} from "./storage/memoryDatabase";
 
-const projects = [
-  {
-    id: "project-1",
-    name: "MYMODS",
-    description: "Personal development projects",
-  },
-  {
-    id: "project-2",
-    name: "Science Notes",
-    description: "Science and learning notes",
-  },
-];
+async function getProjects() {
+  const database = await openMemoryDatabase();
+  const transaction = database.transaction(
+    [STORES.PROJECTS],
+    "readonly"
+  );
+  const completed = transactionToPromise(transaction);
 
-const navigation = [
-  { label: "Dashboard", icon: LayoutDashboard },
-  { label: "Global Memory", icon: Brain },
-];
+  const projects = await requestToPromise(
+    transaction.objectStore(STORES.PROJECTS).getAll()
+  );
 
-const management = [
-  { label: "Storage", icon: Database },
-  { label: "Versioning & Recovery", icon: History },
-  { label: "Connections", icon: Plug },
-];
+  await completed;
+  return projects;
+}
+
+async function saveProject(project) {
+  const database = await openMemoryDatabase();
+  const transaction = database.transaction(
+    [STORES.PROJECTS],
+    "readwrite"
+  );
+  const completed = transactionToPromise(transaction);
+
+  await requestToPromise(
+    transaction.objectStore(STORES.PROJECTS).add(project)
+  );
+
+  await completed;
+}
+
+async function updateProject(project) {
+  const database = await openMemoryDatabase();
+  const transaction = database.transaction(
+    [STORES.PROJECTS],
+    "readwrite"
+  );
+
+  const completed = transactionToPromise(transaction);
+
+  await requestToPromise(
+    transaction.objectStore(STORES.PROJECTS).put(project)
+  );
+
+  await completed;
+}
+
+async function deleteProject(projectId) {
+  const database = await openMemoryDatabase();
+
+  return new Promise((resolve, reject) => {
+    const transaction = database.transaction(
+      [STORES.PROJECTS, STORES.FOLDERS, STORES.MEMORIES],
+      "readwrite"
+    );
+
+    const projectStore = transaction.objectStore(STORES.PROJECTS);
+    const folderStore = transaction.objectStore(STORES.FOLDERS);
+    const memoryStore = transaction.objectStore(STORES.MEMORIES);
+
+    const projectRequest = projectStore.get(projectId);
+
+    projectRequest.onsuccess = () => {
+      if (!projectRequest.result) {
+        transaction.abort();
+        return;
+      }
+
+      const folderRequest = folderStore
+        .index("projectId")
+        .getAll(projectId);
+
+      const memoryRequest = memoryStore
+        .index("projectId")
+        .getAll(projectId);
+
+      folderRequest.onsuccess = () => {
+        for (const folder of folderRequest.result) {
+          folderStore.delete(folder.id);
+        }
+      };
+
+      memoryRequest.onsuccess = () => {
+        for (const memory of memoryRequest.result) {
+          memoryStore.delete(memory.id);
+        }
+      };
+
+      projectStore.delete(projectId);
+    };
+
+    transaction.oncomplete = () => resolve();
+
+    transaction.onerror = () => {
+      reject(transaction.error || new Error("Project deletion failed."));
+    };
+
+    transaction.onabort = () => {
+      reject(transaction.error || new Error("Project deletion aborted."));
+    };
+  });
+}
 
 function App() {
   const [page, setPage] = useState("Dashboard");
   const [settingsScope, setSettingsScope] = useState("Global");
-  const [selectedProject, setSelectedProject] = useState("project-1");
+  const [selectedProject, setSelectedProject] = useState("");
+  const [projects, setProjects] = useState([]);
   const [projectsExpanded, setProjectsExpanded] = useState(true);
+
+  useEffect(() => {
+    getProjects()
+      .then(setProjects)
+      .catch((error) => {
+        console.error("Failed to load projects:", error);
+      });
+  }, []);
 
   const currentProject = projects.find(
     (project) => project.id === selectedProject
   );
+
+  const pageTitle = page.startsWith("project:")
+    ? currentProject?.name || "Project Memory"
+    : page;
 
   const isSettings = page === "Settings";
 
@@ -62,9 +160,97 @@ function App() {
     navigate(`project:${project.id}`);
   }
 
-  const pageTitle = page.startsWith("project:")
-    ? currentProject?.name || "Project Memory"
-    : page;
+  async function createProject() {
+    const name = window.prompt("Enter project name:");
+
+    if (!name?.trim()) return;
+
+    const description =
+      window.prompt("Enter project description (optional):") ?? "";
+
+    const project = {
+      id: crypto.randomUUID(),
+      name: name.trim(),
+      description: description.trim(),
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+
+    try {
+      await saveProject(project);
+      setProjects((current) => [...current, project]);
+      setProjectsExpanded(true);
+      openProject(project);
+    } catch (error) {
+      console.error("Failed to create project:", error);
+      window.alert("Could not create project. Please try again.");
+    }
+  }
+
+  async function editProject(project) {
+    const name = window.prompt(
+      "Enter new project name:",
+      project.name
+    );
+
+    if (!name?.trim()) return;
+
+    const description = window.prompt(
+      "Enter new project description (optional):",
+      project.description || ""
+    );
+
+    if (description === null) return;
+
+    const updatedProject = {
+      ...project,
+      name: name.trim(),
+      description: description.trim(),
+      updatedAt: new Date().toISOString(),
+    };
+
+    try {
+      await updateProject(updatedProject);
+
+      setProjects((current) =>
+        current.map((item) =>
+          item.id === project.id ? updatedProject : item
+        )
+      );
+    } catch (error) {
+      console.error("Failed to update project:", error);
+      window.alert("Could not update project.");
+    }
+  }
+
+  async function removeProject(project) {
+    if (projects.length <= 1) {
+      window.alert("You must keep at least one project.");
+      return;
+    }
+
+    const confirmed = window.confirm(
+      `Delete "${project.name}" and all its folders and memories? This cannot be undone.`
+    );
+
+    if (!confirmed) return;
+
+    try {
+      await deleteProject(project.id);
+
+      setProjects((current) =>
+        current.filter((item) => item.id !== project.id)
+      );
+
+      if (selectedProject === project.id) {
+        setSelectedProject("");
+        navigate("Dashboard");
+      }
+    } catch (error) {
+      console.error("Failed to delete project:", error);
+      window.alert("Could not delete project.");
+    }
+  }
 
   return (
     <div className={`app-shell ${isSettings ? "settings-mode" : ""}`}>
@@ -78,25 +264,18 @@ function App() {
         <div className="nav-section">
           <p className="nav-label">WORKSPACE</p>
 
-          {navigation.map((item) => (
-            <button
-              key={item.label}
-              className={`nav-item ${
-                page === item.label ? "active" : ""
-              }`}
-              onClick={() => navigate(item.label)}
-            >
-              <item.icon aria-hidden="true" />
-              {item.label}
-            </button>
-          ))}
+          <button
+            className={`nav-item ${page === "Dashboard" ? "active" : ""}`}
+            onClick={() => navigate("Dashboard")}
+          >
+            <LayoutDashboard aria-hidden="true" />
+            Dashboard
+          </button>
 
           <p className="nav-label project-label">PROJECTS</p>
 
           <button
-            className={`nav-item ${
-              page.startsWith("project:") ? "active" : ""
-            }`}
+            className="nav-item"
             onClick={() => setProjectsExpanded(!projectsExpanded)}
             aria-expanded={projectsExpanded}
           >
@@ -107,37 +286,50 @@ function App() {
             </span>
           </button>
 
+          <button
+            className="nav-item"
+            onClick={createProject}
+          >
+            <Plus aria-hidden="true" />
+            <span className="nav-item-text">New Project</span>
+          </button>
+
           {projectsExpanded && (
             <div className="project-list">
               {projects.map((project) => (
-                <button
-                  key={project.id}
-                  className={`nav-item project-item ${
-                    page === `project:${project.id}` ? "active" : ""
-                  }`}
-                  onClick={() => openProject(project)}
-                >
-                  <Folder className="project-indicator" aria-hidden="true" />
-                  {project.name}
-                </button>
+                <div className="project-row" key={project.id}>
+                  <button
+                    className={`nav-item project-item ${
+                      page === `project:${project.id}` ? "active" : ""
+                    }`}
+                    onClick={() => openProject(project)}
+                    title={project.name}
+                  >
+                    <Folder className="project-indicator" aria-hidden="true" />
+                    <span className="project-name">{project.name}</span>
+                  </button>
+
+                  <button
+                    className="project-action"
+                    onClick={() => editProject(project)}
+                    title="Edit project"
+                    aria-label={`Edit ${project.name}`}
+                  >
+                    <Pencil size={14} />
+                  </button>
+
+                  <button
+                    className="project-action delete"
+                    onClick={() => removeProject(project)}
+                    title="Delete project"
+                    aria-label={`Delete ${project.name}`}
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                </div>
               ))}
             </div>
           )}
-
-          <p className="nav-label project-label">MANAGEMENT</p>
-
-          {management.map((item) => (
-            <button
-              key={item.label}
-              className={`nav-item ${
-                page === item.label ? "active" : ""
-              }`}
-              onClick={() => navigate(item.label)}
-            >
-              <item.icon aria-hidden="true" />
-              {item.label}
-            </button>
-          ))}
         </div>
 
         <div className="sidebar-bottom">
@@ -180,26 +372,23 @@ function App() {
             selectedProject={selectedProject}
             setSelectedProject={setSelectedProject}
             currentProject={currentProject}
+            projects={projects}
           />
         ) : (
           <div className="page-content">
             {page === "Dashboard" && (
-              <Dashboard navigate={navigate} />
-            )}
-
-            {page === "Global Memory" && (
-              <MemoryPage
-                title="Global Memory"
-                description="Memory available across all your projects."
+              <Dashboard
+                projects={projects}
+                openProject={openProject}
+                createProject={createProject}
               />
             )}
 
-            {page.startsWith("project:") && (
+            {page.startsWith("project:") && currentProject && (
               <MemoryPage
-                title={currentProject?.name || "Project Memory"}
-                description={
-                  currentProject?.description || "Project memory space."
-                }
+                title={currentProject.name}
+                description={currentProject.description || "Project memory space."}
+                projectId={currentProject.id}
               />
             )}
 
@@ -230,7 +419,8 @@ function App() {
   );
 }
 
-function Dashboard({ navigate }) {
+
+function Dashboard({ projects, openProject, createProject }) {
   return (
     <>
       <div className="page-heading">
@@ -238,28 +428,30 @@ function Dashboard({ navigate }) {
           <p className="eyebrow">OVERVIEW</p>
           <h1>Welcome to PMM</h1>
           <p className="muted">
-            Your memory, organized in one place.
+            Your projects, organized in one place.
           </p>
         </div>
+
+        <button className="primary-button" onClick={createProject}>
+          <Plus size={17} />
+          New Project
+        </button>
       </div>
 
       <div className="stats-grid">
         <div className="stat-card">
-          <div className="stat-icon"><Brain aria-hidden="true" /></div>
-          <p>Global Memories</p>
-          <h2>0</h2>
-          <span>Shared across projects</span>
-        </div>
-
-        <div className="stat-card">
-          <div className="stat-icon"><Folder aria-hidden="true" /></div>
+          <div className="stat-icon">
+            <Folder aria-hidden="true" />
+          </div>
           <p>Projects</p>
-          <h2>2</h2>
+          <h2>{projects.length}</h2>
           <span>Organized workspaces</span>
         </div>
 
         <div className="stat-card">
-          <div className="stat-icon"><Activity aria-hidden="true" /></div>
+          <div className="stat-icon">
+            <Activity aria-hidden="true" />
+          </div>
           <p>Recent Activity</p>
           <h2>0</h2>
           <span>No recent changes</span>
@@ -269,30 +461,37 @@ function Dashboard({ navigate }) {
       <section className="content-section">
         <div className="section-heading">
           <div>
-            <h2>Quick access</h2>
-            <p className="muted">Jump into your memory spaces.</p>
+            <h2>Your Projects</h2>
+            <p className="muted">
+              Open a project to manage its memories.
+            </p>
           </div>
         </div>
 
         <div className="quick-grid">
-          <button
-            className="quick-card"
-            onClick={() => navigate("Global Memory")}
-          >
-            <span className="quick-icon"><Brain aria-hidden="true" /></span>
-            <strong>Global Memory</strong>
-            <span>Manage your shared memories</span>
-            <span className="quick-arrow"><ArrowRight aria-hidden="true" /></span>
-          </button>
+          {projects.map((project) => (
+            <button
+              className="quick-card"
+              key={project.id}
+              onClick={() => openProject(project)}
+            >
+              <span className="quick-icon">
+                <Folder aria-hidden="true" />
+              </span>
+              <strong>{project.name}</strong>
+              <span>{project.description || "No description"}</span>
+              <span className="quick-arrow">
+                <ArrowRight aria-hidden="true" />
+              </span>
+            </button>
+          ))}
 
-          <button
-            className="quick-card"
-            onClick={() => navigate("project:project-1")}
-          >
-            <span className="quick-icon"><Folder aria-hidden="true" /></span>
-            <strong>MYMODS</strong>
-            <span>Open project memory</span>
-            <span className="quick-arrow"><ArrowRight aria-hidden="true" /></span>
+          <button className="quick-card" onClick={createProject}>
+            <span className="quick-icon">
+              <Plus aria-hidden="true" />
+            </span>
+            <strong>Create Project</strong>
+            <span>Start a new workspace</span>
           </button>
         </div>
       </section>
@@ -300,32 +499,6 @@ function Dashboard({ navigate }) {
   );
 }
 
-function MemoryPage({ title, description }) {
-  return (
-    <>
-      <div className="page-heading">
-        <div>
-          <p className="eyebrow">MEMORY SPACE</p>
-          <h1>{title}</h1>
-          <p className="muted">{description}</p>
-        </div>
-
-        <button className="primary-button" disabled>
-          + New Memory
-        </button>
-      </div>
-
-      <div className="empty-state">
-        <div className="empty-icon"><Brain aria-hidden="true" /></div>
-        <h2>No memories yet</h2>
-        <p>
-          This space is currently empty. Your memories will appear here
-          when memory management is connected.
-        </p>
-      </div>
-    </>
-  );
-}
 
 function PlaceholderPage({ title, description }) {
   return (
@@ -356,7 +529,9 @@ function SettingsPage({
   selectedProject,
   setSelectedProject,
   currentProject,
+  projects,
 }) {
+
   return (
     <div className="settings-layout">
       <aside className="settings-sidebar">
