@@ -12,7 +12,6 @@ import {
   History,
   LayoutDashboard,
   Plug,
-  Plus,
   Settings,
   Workflow,
 } from "lucide-react";
