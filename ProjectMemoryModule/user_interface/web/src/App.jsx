@@ -9,14 +9,11 @@ import {
   Database,
   Folder,
   FolderCog,
-  HardDrive,
   History,
   LayoutDashboard,
   Plug,
   Plus,
-  Search,
   Settings,
-  Sparkles,
   Workflow,
 } from "lucide-react";
 import "./App.css";
@@ -107,7 +104,7 @@ function App() {
             <Folder aria-hidden="true" />
             <span className="nav-item-text">Projects</span>
             <span className="nav-chevron">
-              {projectsExpanded ? "⌄" : "›"}
+              {projectsExpanded ? <ChevronDown /> : <ChevronRight />}
             </span>
           </button>
 
@@ -138,7 +135,7 @@ function App() {
               }`}
               onClick={() => navigate(item.label)}
             >
-              <span>{item.icon}</span>
+              <item.icon aria-hidden="true" />
               {item.label}
             </button>
           ))}
@@ -296,7 +293,7 @@ function Dashboard({ navigate }) {
             <span className="quick-icon"><Folder aria-hidden="true" /></span>
             <strong>MYMODS</strong>
             <span>Open project memory</span>
-            <span className="quick-arrow">→</span>
+            <span className="quick-arrow"><ArrowRight aria-hidden="true" /></span>
           </button>
         </div>
       </section>
@@ -343,7 +340,7 @@ function PlaceholderPage({ title, description }) {
       </div>
 
       <div className="empty-state">
-        <div className="empty-icon">▤</div>
+        <div className="empty-icon"><Database aria-hidden="true" /></div>
         <h2>{title} is not configured yet</h2>
         <p>
           This section is part of the PMM interface.
