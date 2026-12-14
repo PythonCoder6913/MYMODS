@@ -1,5 +1,24 @@
 
 import { useState } from "react";
+import {
+  Activity,
+  ArrowRight,
+  Brain,
+  ChevronDown,
+  ChevronRight,
+  Database,
+  Folder,
+  FolderCog,
+  HardDrive,
+  History,
+  LayoutDashboard,
+  Plug,
+  Plus,
+  Search,
+  Settings,
+  Sparkles,
+  Workflow,
+} from "lucide-react";
 import "./App.css";
 
 const projects = [
@@ -16,14 +35,14 @@ const projects = [
 ];
 
 const navigation = [
-  { label: "Dashboard", icon: "▦" },
-  { label: "Global Memory", icon: "◉" },
+  { label: "Dashboard", icon: LayoutDashboard },
+  { label: "Global Memory", icon: Brain },
 ];
 
 const management = [
-  { label: "Storage", icon: "▤" },
-  { label: "Versioning & Recovery", icon: "◷" },
-  { label: "Connections", icon: "⌘" },
+  { label: "Storage", icon: Database },
+  { label: "Versioning & Recovery", icon: History },
+  { label: "Connections", icon: Plug },
 ];
 
 function App() {
@@ -71,7 +90,7 @@ function App() {
               }`}
               onClick={() => navigate(item.label)}
             >
-              <span>{item.icon}</span>
+              <item.icon aria-hidden="true" />
               {item.label}
             </button>
           ))}
@@ -85,7 +104,7 @@ function App() {
             onClick={() => setProjectsExpanded(!projectsExpanded)}
             aria-expanded={projectsExpanded}
           >
-            <span>▱</span>
+            <Folder aria-hidden="true" />
             <span className="nav-item-text">Projects</span>
             <span className="nav-chevron">
               {projectsExpanded ? "⌄" : "›"}
@@ -102,7 +121,7 @@ function App() {
                   }`}
                   onClick={() => openProject(project)}
                 >
-                  <span className="project-indicator">·</span>
+                  <Folder className="project-indicator" aria-hidden="true" />
                   {project.name}
                 </button>
               ))}
@@ -130,7 +149,7 @@ function App() {
             className={`nav-item ${isSettings ? "active" : ""}`}
             onClick={() => navigate("Settings")}
           >
-            <span>⚙</span>
+            <Settings aria-hidden="true" />
             Settings
           </button>
 
@@ -230,21 +249,21 @@ function Dashboard({ navigate }) {
 
       <div className="stats-grid">
         <div className="stat-card">
-          <div className="stat-icon">◉</div>
+          <div className="stat-icon"><Brain aria-hidden="true" /></div>
           <p>Global Memories</p>
           <h2>0</h2>
           <span>Shared across projects</span>
         </div>
 
         <div className="stat-card">
-          <div className="stat-icon">▱</div>
+          <div className="stat-icon"><Folder aria-hidden="true" /></div>
           <p>Projects</p>
           <h2>2</h2>
           <span>Organized workspaces</span>
         </div>
 
         <div className="stat-card">
-          <div className="stat-icon">◷</div>
+          <div className="stat-icon"><Activity aria-hidden="true" /></div>
           <p>Recent Activity</p>
           <h2>0</h2>
           <span>No recent changes</span>
@@ -264,17 +283,17 @@ function Dashboard({ navigate }) {
             className="quick-card"
             onClick={() => navigate("Global Memory")}
           >
-            <span className="quick-icon">◉</span>
+            <span className="quick-icon"><Brain aria-hidden="true" /></span>
             <strong>Global Memory</strong>
             <span>Manage your shared memories</span>
-            <span className="quick-arrow">→</span>
+            <span className="quick-arrow"><ArrowRight aria-hidden="true" /></span>
           </button>
 
           <button
             className="quick-card"
             onClick={() => navigate("project:project-1")}
           >
-            <span className="quick-icon">▱</span>
+            <span className="quick-icon"><Folder aria-hidden="true" /></span>
             <strong>MYMODS</strong>
             <span>Open project memory</span>
             <span className="quick-arrow">→</span>
@@ -301,7 +320,7 @@ function MemoryPage({ title, description }) {
       </div>
 
       <div className="empty-state">
-        <div className="empty-icon">▤</div>
+        <div className="empty-icon"><Brain aria-hidden="true" /></div>
         <h2>No memories yet</h2>
         <p>
           This space is currently empty. Your memories will appear here
@@ -353,7 +372,7 @@ function SettingsPage({
           }`}
           onClick={() => setScope("Global")}
         >
-          <span>◉</span> Global Settings
+          <Settings aria-hidden="true" /> Global Settings
         </button>
 
         <div className="settings-divider" />
@@ -378,12 +397,12 @@ function SettingsPage({
           }`}
           onClick={() => setScope("Project")}
         >
-          <span>⚙</span> Project Settings
+          <FolderCog aria-hidden="true" /> Project Settings
         </button>
       </aside>
 
       <section className="settings-content">
-        <p className="settings-label">CONFIGURATION</p>
+        <p className="settings-label"><Workflow aria-hidden="true" /> CONFIGURATION</p>
         <h1>{scope === "Global" ? "Global Settings" : "Project Settings"}</h1>
 
         <p className="settings-description">
