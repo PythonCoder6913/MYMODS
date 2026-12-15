@@ -17,6 +17,7 @@ export default function MemoryPage({
   title = "Project Memory",
   description = "Manage memories in this project.",
   projectId,
+  onMemoryCountChange,
 }) {
   const [memories, setMemories] = useState([]);
   const [folders, setFolders] = useState([]);
@@ -37,46 +38,33 @@ export default function MemoryPage({
     let cancelled = false;
 
     async function loadData() {
-        setLoading(true);
-        setError("");
-        setSelected(null);
-        setEditing(false);
-        setCreating(false);
-        setActiveFolder("all");
-
-        try {
+      try {
         const [loadedFolders, loadedMemories] = await Promise.all([
-            memoryRepository.getAllFolders(projectId),
-            memoryRepository.getAllMemories(projectId),
+          memoryRepository.getAllFolders(projectId),
+          memoryRepository.getAllMemories(projectId),
         ]);
 
         if (!cancelled) {
-            setFolders(loadedFolders);
-            setMemories(loadedMemories);
+          setFolders(loadedFolders);
+          setMemories(loadedMemories);
+          setLoading(false);
         }
-        } catch (err) {
+      } catch (err) {
         if (!cancelled) {
-            setError(err.message || "Failed to load memory data.");
+          setError(err.message || "Failed to load memory data.");
+          setLoading(false);
         }
-        } finally {
-        if (!cancelled) {
-            setLoading(false);
-        }
-        }
+      }
     }
 
     if (projectId) {
-        loadData();
-    } else {
-        setFolders([]);
-        setMemories([]);
-        setLoading(false);
+      loadData();
     }
 
     return () => {
-        cancelled = true;
+      cancelled = true;
     };
-    }, [projectId]);
+  }, [projectId]);
 
   const filteredMemories = useMemo(() => {
     const query = search.toLowerCase().trim();
@@ -103,7 +91,7 @@ export default function MemoryPage({
 
     try {
       setError("");
-      const folder = await memoryRepository.createFolder(name);
+      const folder = await memoryRepository.createFolder(projectId, name);
 
       setFolders((current) => [...current, folder]);
       setActiveFolder(folder.id);
@@ -120,6 +108,7 @@ export default function MemoryPage({
     try {
       setError("");
       const updated = await memoryRepository.renameFolder(
+        projectId,
         folder.id,
         name
       );
@@ -143,7 +132,7 @@ export default function MemoryPage({
 
     try {
       setError("");
-      await memoryRepository.deleteFolder(folder.id);
+      await memoryRepository.deleteFolder(projectId, folder.id);
 
       setFolders((current) =>
         current.filter((item) => item.id !== folder.id)
@@ -206,6 +195,7 @@ export default function MemoryPage({
 
       if (editing && selected) {
         const updated = await memoryRepository.updateMemory(
+          projectId,
           selected.id,
           form
         );
@@ -218,10 +208,14 @@ export default function MemoryPage({
 
         setSelected(updated);
       } else {
-        const created = await memoryRepository.createMemory(form);
+        const created = await memoryRepository.createMemory(
+          projectId,
+          form
+        );
 
         setMemories((current) => [created, ...current]);
         setSelected(created);
+        onMemoryCountChange?.((count) => count + 1);
       }
 
       setEditing(false);
@@ -240,11 +234,13 @@ export default function MemoryPage({
 
     try {
       setError("");
-      await memoryRepository.deleteMemory(id);
+      await memoryRepository.deleteMemory(projectId, id);
 
       setMemories((current) =>
         current.filter((memory) => memory.id !== id)
       );
+
+      onMemoryCountChange?.((count) => Math.max(0, count - 1));
 
       setSelected(null);
       setEditing(false);

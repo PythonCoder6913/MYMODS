@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import {
   Activity,
   ArrowRight,
+  Brain,
   Plus,
   ChevronDown,
   ChevronRight,
@@ -37,6 +38,22 @@ async function getProjects() {
 
   await completed;
   return projects;
+}
+
+async function getTotalMemories() {
+  const database = await openMemoryDatabase();
+  const transaction = database.transaction(
+    [STORES.MEMORIES],
+    "readonly"
+  );
+  const completed = transactionToPromise(transaction);
+
+  const total = await requestToPromise(
+    transaction.objectStore(STORES.MEMORIES).count()
+  );
+
+  await completed;
+  return total;
 }
 
 async function saveProject(project) {
@@ -131,6 +148,7 @@ function App() {
   const [settingsScope, setSettingsScope] = useState("Global");
   const [selectedProject, setSelectedProject] = useState("");
   const [projects, setProjects] = useState([]);
+  const [totalMemories, setTotalMemories] = useState(0);
   const [projectsExpanded, setProjectsExpanded] = useState(true);
 
   useEffect(() => {
@@ -138,6 +156,12 @@ function App() {
       .then(setProjects)
       .catch((error) => {
         console.error("Failed to load projects:", error);
+      });
+
+    getTotalMemories()
+      .then(setTotalMemories)
+      .catch((error) => {
+        console.error("Failed to load total memories:", error);
       });
   }, []);
 
@@ -236,7 +260,26 @@ function App() {
     if (!confirmed) return;
 
     try {
+      const database = await openMemoryDatabase();
+      const transaction = database.transaction(
+        [STORES.MEMORIES],
+        "readonly"
+      );
+      const completed = transactionToPromise(transaction);
+
+      const memoriesToDelete = await requestToPromise(
+        transaction.objectStore(STORES.MEMORIES)
+          .index("projectId")
+          .count(project.id)
+      );
+
+      await completed;
+
       await deleteProject(project.id);
+
+      setTotalMemories((current) =>
+        Math.max(0, current - memoriesToDelete)
+      );
 
       setProjects((current) =>
         current.filter((item) => item.id !== project.id)
@@ -379,6 +422,7 @@ function App() {
             {page === "Dashboard" && (
               <Dashboard
                 projects={projects}
+                totalMemories={totalMemories}
                 openProject={openProject}
                 createProject={createProject}
               />
@@ -389,6 +433,7 @@ function App() {
                 title={currentProject.name}
                 description={currentProject.description || "Project memory space."}
                 projectId={currentProject.id}
+                onMemoryCountChange={setTotalMemories}
               />
             )}
 
@@ -420,7 +465,12 @@ function App() {
 }
 
 
-function Dashboard({ projects, openProject, createProject }) {
+function Dashboard({
+  projects,
+  totalMemories,
+  openProject,
+  createProject,
+}) {
   return (
     <>
       <div className="page-heading">
@@ -448,6 +498,15 @@ function Dashboard({ projects, openProject, createProject }) {
           <span>Organized workspaces</span>
         </div>
 
+        <div className="stat-card">
+          <div className="stat-icon">
+            <Brain aria-hidden="true" />
+          </div>
+          <p>Total Memories</p>
+          <h2>{totalMemories}</h2>
+          <span>Across all projects</span>
+        </div>
+        
         <div className="stat-card">
           <div className="stat-icon">
             <Activity aria-hidden="true" />
