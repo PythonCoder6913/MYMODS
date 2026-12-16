@@ -15,6 +15,20 @@ import {
 } from "lucide-react";
 import { useEffect } from "react";
 
+function normalizeEditorContent(value) {
+	const raw = String(value || "");
+
+	if (
+		typeof DOMParser === "undefined" ||
+		!/&lt;\/?(?:p|h[1-6]|ul|ol|li|strong|em|b|i|blockquote|br)\b/i.test(raw)
+	) {
+		return raw;
+	}
+
+	const parsed = new DOMParser().parseFromString(raw, "text/html");
+	return parsed.body.textContent || "";
+}
+
 export default function StorageEditor({
 	content = "",
 	onChange,
@@ -22,7 +36,7 @@ export default function StorageEditor({
 }) {
 	const editor = useEditor({
 		extensions: [StarterKit],
-		content,
+		content: normalizeEditorContent(content),
 		editable,
 		immediatelyRender: false,
 		onUpdate: ({ editor }) => {
@@ -46,7 +60,7 @@ export default function StorageEditor({
 		if (!editor) return;
 
 		const currentContent = editor.getHTML();
-		const nextContent = content || "";
+		const nextContent = normalizeEditorContent(content);
 
 		if (currentContent !== nextContent) {
 			editor.commands.setContent(nextContent, {
