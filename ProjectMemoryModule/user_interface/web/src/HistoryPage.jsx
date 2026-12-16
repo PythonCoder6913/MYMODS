@@ -15,6 +15,7 @@ import {
 	getGlobalHistory,
 	reconstructWorkspaceAtVersion,
 	restoreChangeSet,
+	restoreWorkspaceVersion,
 } from "./storage/versionRepository";
 import "./HistoryPage.css";
 
@@ -475,7 +476,9 @@ export default function HistoryPage() {
 
 		const version = selectedChangeSet.globalVersion ?? selectedChangeSet.versionNumber;
 		const confirmed = window.confirm(
-			`Restore the workspace items affected by Change Set #${version} to the state immediately after that version? Unrelated items will remain unchanged, and a new Change Set will be created.`
+			selectedChangeSet.isBaseline
+				? "Restore the entire workspace to Version #" + version + "? All current Projects, Folders, and Memories will be replaced by the exact Version #" + version + " state. This will be recorded as a new Change Set."
+				: "Restore the workspace items affected by Change Set #" + version + " to the state immediately after that version? Unrelated items will remain unchanged, and a new Change Set will be created."
 		);
 		if (!confirmed) return;
 
@@ -485,12 +488,16 @@ export default function HistoryPage() {
 		setRecoveryMessage("");
 
 		try {
-			const result = await restoreChangeSet(selectedChangeSet.id);
+			const result = selectedChangeSet.isBaseline
+				? await restoreWorkspaceVersion(version)
+				: await restoreChangeSet(selectedChangeSet.id);
 			if (result.alreadyRestored || !result.changeSet) {
-				setRecoveryMessage("The affected items already match this version. No new Change Set was needed.");
+				setRecoveryMessage("The workspace already matches this version. No new Change Set was needed.");
 			} else {
 				setRecoveryMessage(
-					`Successfully restored the affected items to Change Set #${version}. The restore was saved as new Change Set #${result.changeSet.globalVersion}.`
+					selectedChangeSet.isBaseline
+						? "Successfully restored the entire workspace to Version #" + version + ". The restore was saved as new Change Set #" + result.changeSet.globalVersion + "."
+						: "Successfully restored the affected items to Change Set #" + version + ". The restore was saved as new Change Set #" + result.changeSet.globalVersion + "."
 				);
 			}
 
@@ -573,14 +580,17 @@ export default function HistoryPage() {
 						</div>
 					)}
 
-					{!selectedChangeSet.isBaseline && (
-						<div className="history-recover-area">
-							<div><strong>Recover this Change Set</strong><span>Affected items are restored to the state immediately after this version. Unrelated items are preserved, and the restore is recorded as a new Change Set.</span></div>
-							<button type="button" className="history-recover-button" onClick={handleRestoreChangeSet} disabled={recoveryLoading}>
-								<RotateCcw size={15} /> {recoveryLoading ? "Restoring..." : "Restore this version"}
-							</button>
+					<div className="history-recover-area">
+						<div>
+							<strong>{selectedChangeSet.isBaseline ? "Restore entire workspace" : "Recover this Change Set"}</strong>
+							<span>{selectedChangeSet.isBaseline
+								? "Replace the current workspace with the complete state captured in Version #1. The restoration will be recorded as a new Change Set."
+								: "Affected items are restored to the state immediately after this version. Unrelated items are preserved, and the restore is recorded as a new Change Set."}</span>
 						</div>
-					)}
+						<button type="button" className="history-recover-button" onClick={handleRestoreChangeSet} disabled={recoveryLoading}>
+							<RotateCcw size={15} /> {recoveryLoading ? "Restoring..." : "Restore this version"}
+						</button>
+					</div>
 					{recoveryMessage && (
 						<div className="history-recovery-feedback success" role="status">{recoveryMessage}</div>
 					)}
