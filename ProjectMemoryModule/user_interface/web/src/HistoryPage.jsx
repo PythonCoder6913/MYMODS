@@ -227,7 +227,7 @@ function getEntityLocation(entity, locationState) {
 	const parts = [];
 	if (project?.name) parts.push(project.name);
 	if (folder?.name) parts.push(folder.name);
-	if (!folder && entity.entityType === "memory") parts.push("Unfiled");
+	if (!folder && (entity.entityType === "memory" || entity.folderId === null || entity.folderId === undefined)) parts.push("Unfiled");
 	return parts.join(" / ") || "Workspace";
 }
 
@@ -371,6 +371,7 @@ function VersionPreview({ state, events = [] }) {
 }
 
 function MemoryVersionCard({ memory, state, created }) {
+	const memoryWithType = { ...memory, entityType: "memory" };
 	return (
 		<article className={`history-preview-memory-card${created ? " is-created" : ""}`}>
 			<div className="history-preview-memory-title">
@@ -380,7 +381,7 @@ function MemoryVersionCard({ memory, state, created }) {
 			</div>
 			{memory.description && <p className="history-preview-memory-description">{memory.description}</p>}
 			{memory.content && <div className="history-preview-memory-content">{toPlainText(memory.content)}</div>}
-			<div className="history-preview-memory-location">Location: {getEntityLocation(memory, state)}</div>
+			<div className="history-preview-memory-location">Location: {getEntityLocation(memoryWithType, state)}</div>
 		</article>
 	);
 }
