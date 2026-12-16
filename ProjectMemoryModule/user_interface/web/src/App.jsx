@@ -428,7 +428,7 @@ function App() {
 									/>
 								)}
 
-								{page === "History" && <HistoryPage />}
+								{page === "History" && <HistoryPage onWorkspaceRestored={refreshWorkspace} />}
 
 								{page.startsWith("project:") && currentProject && (
 									<MemoryPage
