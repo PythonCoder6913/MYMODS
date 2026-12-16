@@ -735,6 +735,7 @@ function SettingsPage({
 	const [deleteHistoryError, setDeleteHistoryError] = useState("");
 	const [storageOverview, setStorageOverview] = useState(null);
 	const [storageLoading, setStorageLoading] = useState(false);
+	const [storageRefreshKey, setStorageRefreshKey] = useState(0);
 	const [storageError, setStorageError] = useState("");
 
 	useEffect(() => {
@@ -782,7 +783,7 @@ function SettingsPage({
 		return () => {
 			active = false;
 		};
-	}, [section]);
+	}, [section, storageRefreshKey]);
 
 	async function handleDeleteAllHistory() {
 		if (deletePhrase !== "I want to delete history" || deleteHistoryLoading) return;
@@ -1028,7 +1029,7 @@ function SettingsPage({
 								<button
 									type="button"
 									className="storage-refresh-button"
-									onClick={() => setSection("Storage")}
+									onClick={() => setStorageRefreshKey((current) => current + 1)}
 									disabled={storageLoading}
 									title="Refresh storage information"
 								>
