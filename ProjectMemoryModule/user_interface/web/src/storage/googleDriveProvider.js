@@ -13,6 +13,10 @@ function getGoogleIdentity() {
 	return window.google?.accounts?.oauth2;
 }
 
+export function isGoogleDriveConfigured() {
+	return Boolean(GOOGLE_CLIENT_ID);
+}
+
 /**
  * Load Google's maintained Identity Services library.
  * Call this before the user presses the Connect button so the OAuth
@@ -136,9 +140,11 @@ async function driveRequest(url, accessToken, options = {}) {
 			// Keep the HTTP status as the fallback message.
 		}
 
-		throw new Error(
+		const requestError = new Error(
 			detail || `Google Drive request failed (HTTP ${response.status}).`
 		);
+		requestError.status = response.status;
+		throw requestError;
 	}
 
 	if (response.status === 204) return null;
@@ -148,12 +154,13 @@ async function driveRequest(url, accessToken, options = {}) {
 async function ensureDriveFolder(accessToken, existingFolderId) {
 	if (existingFolderId) {
 		try {
-			return await driveRequest(
+			const existingFolder = await driveRequest(
 				`${GOOGLE_DRIVE_API}/files/${encodeURIComponent(existingFolderId)}?fields=id,name,mimeType,trashed`,
 				accessToken
 			);
+			if (!existingFolder.trashed) return existingFolder;
 		} catch (error) {
-			if (!String(error.message).includes("404")) throw error;
+			if (error.status !== 404) throw error;
 		}
 	}
 
@@ -176,12 +183,13 @@ async function ensureDriveFolder(accessToken, existingFolderId) {
 async function ensureWorkspaceFile(accessToken, folderId, existingFileId) {
 	if (existingFileId) {
 		try {
-			return await driveRequest(
+			const existingFile = await driveRequest(
 				`${GOOGLE_DRIVE_API}/files/${encodeURIComponent(existingFileId)}?fields=id,name,mimeType,trashed`,
 				accessToken
 			);
+			if (!existingFile.trashed) return existingFile;
 		} catch (error) {
-			if (!String(error.message).includes("404")) throw error;
+			if (error.status !== 404) throw error;
 		}
 	}
 
@@ -329,6 +337,7 @@ export function disconnectGoogleDrive() {
 
 export const googleDriveProvider = {
 	id: "google-drive",
+	isConfigured: isGoogleDriveConfigured,
 	name: "Google Drive",
 	loadAuthorizationLibrary: loadGoogleIdentityServices,
 	requestAccessToken: requestGoogleDriveAccessToken,
