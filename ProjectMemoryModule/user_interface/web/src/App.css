@@ -1980,3 +1980,25 @@ h1 {
   border-color: var(--border);
   color: var(--muted);
 }
+
+
+/* Storage settings: history deletion danger zone */
+.storage-danger-zone{display:flex;align-items:center;justify-content:space-between;gap:18px;margin-top:24px;padding:17px;border:1px solid var(--danger);border-radius:11px;background:color-mix(in srgb,var(--danger-soft) 38%,var(--surface))}
+.storage-danger-zone-copy{display:flex;flex-direction:column;gap:7px;min-width:0}
+.storage-danger-zone-copy strong{display:flex;align-items:center;gap:8px;color:var(--danger);font-size:13px}
+.storage-danger-zone-copy p{margin:0;color:var(--muted);font-size:12px;line-height:1.55}
+.storage-delete-all-button{display:inline-flex;align-items:center;justify-content:center;gap:8px;flex:0 0 auto;padding:9px 12px;border:1px solid var(--danger);border-radius:8px;background:var(--danger);color:white;font:inherit;font-size:12px;font-weight:600;cursor:pointer}
+.storage-modal-backdrop{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;padding:20px;background:rgba(0,0,0,.58)}
+.storage-delete-modal{width:min(100%,440px);display:flex;flex-direction:column;gap:13px;padding:21px;border:1px solid var(--danger);border-radius:13px;background:var(--surface);color:var(--text);box-shadow:0 18px 60px rgba(0,0,0,.28)}
+.storage-delete-modal-heading{display:flex;align-items:center;gap:9px;color:var(--danger);font-size:15px}
+.storage-delete-modal>p{margin:0;color:var(--muted);font-size:12px;line-height:1.6}
+.storage-delete-modal>label{color:var(--text);font-size:12px;font-weight:600}
+.storage-delete-modal>code{padding:10px 11px;border:1px solid var(--border);border-radius:7px;background:var(--surface-hover);color:var(--danger);font-size:12px}
+.storage-delete-modal>input{width:100%;box-sizing:border-box;padding:10px 11px;border:1px solid var(--border);border-radius:7px;outline:none;background:var(--bg);color:var(--text);font:inherit;font-size:13px}
+.storage-delete-modal>input:focus{border-color:var(--danger);box-shadow:0 0 0 3px var(--danger-soft)}
+.storage-delete-modal-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:3px}
+.storage-delete-modal-actions button{padding:9px 12px;border:1px solid var(--border);border-radius:7px;background:var(--surface-hover);color:var(--text);font:inherit;font-size:12px;cursor:pointer}
+.storage-delete-modal-actions button:last-child{border-color:var(--danger);background:var(--danger);color:white}
+.storage-delete-modal-actions button:disabled{cursor:not-allowed;opacity:.45}
+.storage-delete-error{color:var(--danger);font-size:12px}
+@media(max-width:600px){.storage-danger-zone{align-items:stretch;flex-direction:column}.storage-delete-all-button{width:100%}}
