@@ -753,6 +753,7 @@ function SettingsPage({
 	const [cloudWorkspacePreview, setCloudWorkspacePreview] = useState(null);
 	const [cloudRestoreDialog, setCloudRestoreDialog] = useState(false);
 	const [cloudRestoreBusy, setCloudRestoreBusy] = useState(false);
+	const [cloudRestorePhrase, setCloudRestorePhrase] = useState("");
 
 	useEffect(() => {
 		let active = true;
@@ -870,6 +871,7 @@ function SettingsPage({
 		try {
 			await restoreWorkspaceBundle(cloudWorkspaceBundle, { confirmReplace: true });
 			setCloudRestoreDialog(false);
+			setCloudRestorePhrase("");
 			setCloudWorkspaceBundle(null);
 			setCloudWorkspacePreview(null);
 			window.location.reload();
@@ -2340,7 +2342,7 @@ function SettingsPage({
 										))}
 									</div>
 									<p>This read-only preview does not change your Local Workspace.</p>
-									<button type="button" className="storage-cloud-restore-button" onClick={() => setCloudRestoreDialog(true)} disabled={cloudRestoreBusy}>Replace Local Workspace with Cloud Version</button>
+									<button type="button" className="storage-cloud-restore-button" onClick={() => { setCloudRestorePhrase(""); setCloudRestoreDialog(true); }} disabled={cloudRestoreBusy}>Replace Local Workspace with Cloud Version</button>
 								</div>
 							)}
 							{cloudRestoreDialog && (
@@ -2349,9 +2351,20 @@ function SettingsPage({
 										<div className="storage-delete-modal-heading"><Cloud size={18} /><strong id="cloud-restore-title">Replace Local Workspace?</strong></div>
 										<p>This replaces all Local Projects, Folders, Memories, Global History, checkpoints and deleted-project recovery data with the validated Cloud copy.</p>
 										<p className="storage-cloud-restore-warning">Your current Local Workspace will be replaced. This action cannot be undone from this screen.</p>
+										<label className="storage-cloud-restore-confirm-label" htmlFor="cloud-restore-confirm">Type <strong>REPLACE LOCAL WORKSPACE</strong> to confirm</label>
+										<input
+											id="cloud-restore-confirm"
+											className="storage-cloud-restore-confirm-input"
+											type="text"
+											value={cloudRestorePhrase}
+											onChange={(event) => setCloudRestorePhrase(event.target.value)}
+											autoComplete="off"
+											spellCheck="false"
+											disabled={cloudRestoreBusy}
+										/>
 										<div className="storage-delete-modal-actions">
-											<button type="button" onClick={() => setCloudRestoreDialog(false)} disabled={cloudRestoreBusy}>Cancel</button>
-											<button type="button" onClick={handleRestoreCloudWorkspace} disabled={cloudRestoreBusy}>{cloudRestoreBusy ? "Restoring..." : "Confirm Restore"}</button>
+											<button type="button" onClick={() => { setCloudRestoreDialog(false); setCloudRestorePhrase(""); }} disabled={cloudRestoreBusy}>Cancel</button>
+											<button type="button" onClick={handleRestoreCloudWorkspace} disabled={cloudRestoreBusy || cloudRestorePhrase !== "REPLACE LOCAL WORKSPACE"}>{cloudRestoreBusy ? "Restoring..." : "Confirm Restore"}</button>
 										</div>
 									</section>
 								</div>
