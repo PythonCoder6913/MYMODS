@@ -468,32 +468,61 @@ export async function getGlobalHistory() {
 	const completed = transactionToPromise(transaction);
 
 	try {
-		const [changeSets, events] = await Promise.all([
+		const [changeSets, events, snapshots] = await Promise.all([
 			requestToPromise(
 				transaction.objectStore(STORES.CHANGE_SETS).getAll()
 			),
 			requestToPromise(
 				transaction.objectStore(STORES.CHANGE_EVENTS).getAll()
 			),
+			requestToPromise(
+				transaction.objectStore(STORES.ENTITY_SNAPSHOTS).getAll()
+			),
 		]);
 
 		await completed;
 
-		return changeSets
-			.sort((a, b) => {
-				const versionA = a.globalVersion ?? a.versionNumber ?? 0;
-				const versionB = b.globalVersion ?? b.versionNumber ?? 0;
+		const historyEntries = changeSets.map((changeSet) => ({
+			...changeSet,
+			events: events
+				.filter((event) => event.changeSetId === changeSet.id)
+				.sort((a, b) => a.sequence - b.sequence),
+		}));
 
-				return versionB - versionA;
-			})
-			.map((changeSet) => ({
-				...changeSet,
-				events: events
-					.filter(
-						(event) => event.changeSetId === changeSet.id
-					)
-					.sort((a, b) => a.sequence - b.sequence),
-			}));
+		// Version 1 is a full workspace snapshot, not a Change Set.
+		// Surface it as its own history entry so a freshly reset history
+		// never appears empty.
+		const baseline = snapshots.find((snapshot) =>
+			snapshot.entityType === "workspace" &&
+			(snapshot.globalVersion ?? snapshot.versionNumber) === 1
+		);
+
+		if (
+			baseline &&
+			!historyEntries.some(
+				(entry) => (entry.globalVersion ?? entry.versionNumber) === 1
+			)
+		) {
+			historyEntries.push({
+				id: baseline.id,
+				globalVersion: 1,
+				versionNumber: 1,
+				description: baseline.reason === "history_reset_baseline"
+					? "History reset baseline"
+					: "Initial workspace snapshot",
+				reason: baseline.reason || "initial_snapshot",
+				eventCount: 0,
+				createdAt: baseline.createdAt,
+				events: [],
+				isBaseline: true,
+			});
+		}
+
+		return historyEntries.sort((a, b) => {
+			const versionA = a.globalVersion ?? a.versionNumber ?? 0;
+			const versionB = b.globalVersion ?? b.versionNumber ?? 0;
+			return versionB - versionA;
+		});
 	} catch (error) {
 		await completed.catch(() => {});
 		throw error;
