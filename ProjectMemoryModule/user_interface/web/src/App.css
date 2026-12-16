@@ -1322,3 +1322,238 @@ h1 {
 .project-action.delete:hover {
   color: #dc5555;
 }
+
+/* Memory card actions */
+
+.memory-card-wrapper {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.memory-card-wrapper .memory-card {
+  flex: 1;
+  min-width: 0;
+}
+
+.memory-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-right: 12px;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.2s ease;
+}
+
+.memory-card-wrapper:hover .memory-card-actions,
+.memory-card-wrapper:focus-within .memory-card-actions {
+  opacity: 1;
+  visibility: visible;
+}
+
+/* Memory Storage */
+
+.memory-storage-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  margin-bottom: 24px;
+}
+
+.memory-storage-toolbar h2 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.memory-storage-title {
+  margin-bottom: 20px;
+}
+
+.memory-storage-title h2 {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 600;
+}
+
+.memory-content {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.7;
+}
+
+
+
+/* Memory Content Editor */
+
+.storage-editor {
+	width: 100%;
+	min-height: 400px;
+	border: 1px solid var(--border-color, #333);
+	border-radius: 12px;
+	overflow: hidden;
+	background: var(--background-primary, #fff);
+}
+
+.storage-editor-toolbar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 5px;
+	padding: 10px;
+	border-bottom: 1px solid var(--border-color, #333);
+	background: var(--background-secondary, #f8f8f8);
+}
+
+.storage-editor-tool {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 34px;
+	height: 34px;
+	border: none;
+	border-radius: 7px;
+	background: transparent;
+	color: inherit;
+	cursor: pointer;
+	transition: background 0.15s ease;
+}
+
+.storage-editor-tool:hover:not(:disabled) {
+	background: rgba(128, 128, 128, 0.15);
+}
+
+.storage-editor-tool.active {
+	background: rgba(99, 102, 241, 0.15);
+	color: #6366f1;
+}
+
+.storage-editor-tool:disabled {
+	opacity: 0.35;
+	cursor: not-allowed;
+}
+
+.storage-editor-content {
+	min-height: 350px;
+	padding: 24px;
+	outline: none;
+	line-height: 1.7;
+	overflow-wrap: anywhere;
+}
+
+.storage-editor-content > *:first-child {
+	margin-top: 0;
+}
+
+.storage-editor-content h1 {
+	font-size: 2em;
+	font-weight: 700;
+	margin: 1em 0 0.5em;
+}
+
+.storage-editor-content h2 {
+	font-size: 1.5em;
+	font-weight: 600;
+	margin: 1em 0 0.5em;
+}
+
+.storage-editor-content ul,
+.storage-editor-content ol {
+	padding-left: 28px;
+	margin: 12px 0;
+}
+
+.storage-editor-content blockquote {
+	border-left: 3px solid #6366f1;
+	padding-left: 16px;
+	margin: 16px 0;
+	opacity: 0.8;
+}
+
+.storage-editor-content p {
+	margin: 8px 0;
+}
+
+.storage-editor-content:focus {
+	outline: none;
+}
+
+
+/* View Mode */
+
+.storage-editor.is-readonly {
+	border: 1px solid var(--border-color, #333);
+	border-radius: 12px;
+	background: var(--background-primary, #fff);
+	overflow: hidden;
+}
+
+.storage-editor.is-readonly .storage-editor-content {
+	min-height: 350px;
+	padding: 24px;
+	cursor: default;
+}
+
+.storage-editor.is-readonly .storage-editor-content:focus {
+	outline: none;
+}
+
+.memory-detail .storage-editor {
+	margin-top: 12px;
+}
+
+.memory-detail > .memory-detail-folder {
+	margin-top: 1000px;
+}
+
+.memory-detail-description {
+	max-width: 100%;
+	min-width: 0;
+	overflow-wrap: anywhere;
+	word-break: break-word;
+	white-space: normal;
+}
+
+
+.memory-detail-info {
+	width: 100%;
+	min-width: 0;
+}
+
+.memory-detail-title-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	min-width: 0;
+}
+
+.memory-detail-title-row h2 {
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.memory-detail-actions {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	flex-shrink: 0;
+}
+
+.memory-detail-folder {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	margin-top: 8px;
+}
+
+.memory-detail-description {
+	max-width: 100%;
+	min-width: 0;
+	margin-top: 12px;
+	overflow-wrap: anywhere;
+	word-break: break-word;
+	white-space: normal;
+}

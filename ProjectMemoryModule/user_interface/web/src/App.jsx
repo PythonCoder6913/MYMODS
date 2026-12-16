@@ -1,20 +1,21 @@
 import MemoryPage from "./MemoryPage";
 import { useEffect, useState } from "react";
 import {
-  Activity,
-  ArrowRight,
-  Brain,
-  Plus,
-  ChevronDown,
-  ChevronRight,
-  Database,
-  Folder,
-  FolderCog,
-  LayoutDashboard,
-  Settings,
-  Workflow,
-  Pencil,
-  Trash2,
+	Activity,
+	ArrowRight,
+	Brain,
+	Plus,
+	ChevronDown,
+	ChevronRight,
+	Database,
+	Folder,
+	FolderCog,
+	LayoutDashboard,
+	Settings,
+	Workflow,
+	Pencil,
+	Trash2,
+	X,
 } from "lucide-react";
 import "./App.css";
 import {
@@ -150,6 +151,12 @@ function App() {
   const [projects, setProjects] = useState([]);
   const [totalMemories, setTotalMemories] = useState(0);
   const [projectsExpanded, setProjectsExpanded] = useState(true);
+  const [editingProject, setEditingProject] = useState(null);
+  const [projectForm, setProjectForm] = useState({
+    name: "",
+    description: "",
+  });
+  const [projectSaving, setProjectSaving] = useState(false);
 
   useEffect(() => {
     getProjects()
@@ -211,41 +218,51 @@ function App() {
     }
   }
 
-  async function editProject(project) {
-    const name = window.prompt(
-      "Enter new project name:",
-      project.name
-    );
+function editProject(project) {
+	setEditingProject(project);
+	setProjectForm({
+		name: project.name || "",
+		description: project.description || "",
+	});
+}
 
-    if (!name?.trim()) return;
+function cancelEditProject() {
+	setEditingProject(null);
+	setProjectForm({
+		name: "",
+		description: "",
+	});
+}
 
-    const description = window.prompt(
-      "Enter new project description (optional):",
-      project.description || ""
-    );
+async function saveProjectChanges() {
+	if (!projectForm.name.trim() || !editingProject) return;
 
-    if (description === null) return;
+	const updatedProject = {
+		...editingProject,
+		name: projectForm.name.trim(),
+		description: projectForm.description.trim(),
+		updatedAt: new Date().toISOString(),
+	};
 
-    const updatedProject = {
-      ...project,
-      name: name.trim(),
-      description: description.trim(),
-      updatedAt: new Date().toISOString(),
-    };
+	setProjectSaving(true);
 
-    try {
-      await updateProject(updatedProject);
+	try {
+		await updateProject(updatedProject);
 
-      setProjects((current) =>
-        current.map((item) =>
-          item.id === project.id ? updatedProject : item
-        )
-      );
-    } catch (error) {
-      console.error("Failed to update project:", error);
-      window.alert("Could not update project.");
-    }
-  }
+		setProjects((current) =>
+			current.map((item) =>
+				item.id === updatedProject.id ? updatedProject : item
+			)
+		);
+
+		setEditingProject(null);
+	} catch (error) {
+		console.error("Failed to update project:", error);
+		window.alert("Could not update project.");
+	} finally {
+		setProjectSaving(false);
+	}
+}
 
   async function removeProject(project) {
     if (projects.length <= 1) {
@@ -408,57 +425,124 @@ function App() {
           </div>
         </header>
 
-        {isSettings ? (
-          <SettingsPage
-            scope={settingsScope}
-            setScope={setSettingsScope}
-            selectedProject={selectedProject}
-            setSelectedProject={setSelectedProject}
-            currentProject={currentProject}
-            projects={projects}
-          />
-        ) : (
-          <div className="page-content">
-            {page === "Dashboard" && (
-              <Dashboard
-                projects={projects}
-                totalMemories={totalMemories}
-                openProject={openProject}
-                createProject={createProject}
-              />
-            )}
 
-            {page.startsWith("project:") && currentProject && (
-              <MemoryPage
-                title={currentProject.name}
-                description={currentProject.description || "Project memory space."}
-                projectId={currentProject.id}
-                onMemoryCountChange={setTotalMemories}
-              />
-            )}
+		{isSettings ? (
+			<SettingsPage
+				scope={settingsScope}
+				setScope={setSettingsScope}
+				selectedProject={selectedProject}
+				setSelectedProject={setSelectedProject}
+				currentProject={currentProject}
+				projects={projects}
+			/>
+		) : (
+			<div className="page-content">
+				{editingProject ? (
+					<section className="memory-editor">
+						<div className="memory-editor-heading">
+							<h2>Edit Project</h2>
 
-            {page === "Storage" && (
-              <PlaceholderPage
-                title="Storage"
-                description="Manage memory storage providers and data locations."
-              />
-            )}
+							<button
+								className="memory-icon-button"
+								onClick={cancelEditProject}
+								disabled={projectSaving}
+							>
+								<X size={18} />
+							</button>
+						</div>
 
-            {page === "Versioning & Recovery" && (
-              <PlaceholderPage
-                title="Versioning & Recovery"
-                description="View memory history and restore previous versions."
-              />
-            )}
+						<label htmlFor="project-name">Project Name</label>
 
-            {page === "Connections" && (
-              <PlaceholderPage
-                title="Connections"
-                description="Manage AI connections, access permissions and integrations."
-              />
-            )}
-          </div>
-        )}
+						<input
+							id="project-name"
+							value={projectForm.name}
+							onChange={(event) =>
+								setProjectForm({
+									...projectForm,
+									name: event.target.value,
+								})
+							}
+							placeholder="Give this project a name"
+						/>
+
+						<label htmlFor="project-description">Description</label>
+
+						<textarea
+							id="project-description"
+							value={projectForm.description}
+							onChange={(event) =>
+								setProjectForm({
+									...projectForm,
+									description: event.target.value,
+								})
+							}
+							placeholder="Write a short description..."
+							rows={3}
+						/>
+
+						<div className="memory-editor-actions">
+							<button
+								className="secondary-button"
+								onClick={cancelEditProject}
+								disabled={projectSaving}
+							>
+								Cancel
+							</button>
+
+							<button
+								className="primary-button"
+								onClick={saveProjectChanges}
+								disabled={!projectForm.name.trim() || projectSaving}
+							>
+								{projectSaving ? "Saving..." : "Save Changes"}
+							</button>
+						</div>
+					</section>
+				) : (
+					<>
+						{page === "Dashboard" && (
+							<Dashboard
+								projects={projects}
+								totalMemories={totalMemories}
+								openProject={openProject}
+								createProject={createProject}
+							/>
+						)}
+
+						{page.startsWith("project:") && currentProject && (
+							<MemoryPage
+								title={currentProject.name}
+								description={currentProject.description || "Project memory space."}
+								projectId={currentProject.id}
+								onMemoryCountChange={setTotalMemories}
+							/>
+						)}
+
+						{page === "Storage" && (
+							<PlaceholderPage
+								title="Storage"
+								description="Manage memory storage providers and data locations."
+							/>
+						)}
+
+						{page === "Versioning & Recovery" && (
+							<PlaceholderPage
+								title="Versioning & Recovery"
+								description="View memory history and restore previous versions."
+							/>
+						)}
+
+						{page === "Connections" && (
+							<PlaceholderPage
+								title="Connections"
+								description="Manage AI connections, access permissions and integrations."
+							/>
+						)}
+					</>
+				)}
+			</div>
+		)}
+
       </main>
     </div>
   );
