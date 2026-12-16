@@ -291,7 +291,7 @@ export const projectRepository = {
 				// Archive the original data before removing it.
 				// The deletion Change Set ID is attached afterward.
 				await requestToPromise(
-					deletedProjectStore.add({
+					deletedProjectStore.put({
 						id: deletedProjectId,
 						projectId,
 						project,
