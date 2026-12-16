@@ -2444,3 +2444,37 @@ h1 {
 @media(max-width:600px) {
 	.storage-cloud-preview-grid { grid-template-columns: 1fr; }
 }
+
+
+.storage-cloud-restore-confirm-label {
+	color: var(--muted);
+	font-size: 11px;
+	line-height: 1.5;
+}
+.storage-cloud-restore-confirm-label strong {
+	color: var(--text);
+	font-weight: 700;
+}
+.storage-cloud-restore-confirm-input {
+	width: 100%;
+	box-sizing: border-box;
+	padding: 10px 11px;
+	border: 1px solid var(--border);
+	border-radius: 7px;
+	outline: none;
+	background: var(--bg);
+	color: var(--text);
+	font: inherit;
+	font-size: 12px;
+}
+.storage-cloud-restore-confirm-input:focus {
+	border-color: var(--accent);
+	box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+.storage-cloud-restore-confirm-input:disabled {
+	opacity: .6;
+}
+.storage-cloud-restore-modal .storage-delete-modal-actions button:last-child:disabled {
+	cursor: not-allowed;
+	opacity: .45;
+}
