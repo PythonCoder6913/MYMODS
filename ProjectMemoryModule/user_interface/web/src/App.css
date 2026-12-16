@@ -1843,3 +1843,144 @@ h1 {
 		align-items: flex-start;
 	}
 }
+
+
+/* Settings sections */
+.settings-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.settings-nav-item {
+  width: 100%;
+  min-height: 40px;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 9px 11px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  text-align: left;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.settings-nav-item:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.settings-nav-item.selected {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.settings-empty-state {
+  min-height: 190px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 28px;
+  border: 1px dashed var(--border);
+  border-radius: 10px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.settings-empty-state > svg {
+  color: var(--accent);
+}
+
+.settings-empty-state strong {
+  color: var(--text);
+  font-size: 14px;
+}
+
+.settings-empty-state span {
+  max-width: 390px;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.settings-value {
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.settings-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.settings-link:hover {
+  text-decoration: underline;
+}
+
+/* Theme tokens and dark appearance */
+:root[data-theme="dark"] .app-shell {
+  --bg: #0d1117;
+  --surface: #161b22;
+  --surface-hover: #21262d;
+  --border: #30363d;
+  --text: #e6edf3;
+  --muted: #9198a1;
+  --accent: #58a6ff;
+  --accent-soft: #102a43;
+  background: var(--bg);
+  color: var(--text);
+}
+
+:root[data-theme="dark"] .sidebar,
+:root[data-theme="dark"] .topbar {
+  background: var(--surface);
+  border-color: var(--border);
+}
+
+:root[data-theme="dark"] .stat-card,
+:root[data-theme="dark"] .quick-card,
+:root[data-theme="dark"] .recent-activity-card,
+:root[data-theme="dark"] .settings-content,
+:root[data-theme="dark"] .memory-editor,
+:root[data-theme="dark"] .empty-state {
+  background: var(--surface);
+  border-color: var(--border);
+  color: var(--text);
+}
+
+:root[data-theme="dark"] input,
+:root[data-theme="dark"] textarea,
+:root[data-theme="dark"] select,
+:root[data-theme="dark"] .settings-input,
+:root[data-theme="dark"] .project-select {
+  background: #0d1117;
+  color: var(--text);
+  border-color: var(--border);
+}
+
+:root[data-theme="dark"] .settings-nav-item:hover,
+:root[data-theme="dark"] .nav-item:hover {
+  background: var(--surface-hover);
+}
+
+:root[data-theme="dark"] .settings-empty-state {
+  background: transparent;
+  border-color: var(--border);
+}
+
+:root[data-theme="dark"] .save-button {
+  background: var(--surface-hover);
+  border-color: var(--border);
+  color: var(--muted);
+}
