@@ -97,9 +97,16 @@ export function validateWorkspaceBundle(bundle) {
 			`Memory "${memory.id}" references a Project that does not exist.`
 		);
 		if (memory.folderId) {
+			const folder = bundle.stores[STORES.FOLDERS].find(
+				(item) => item.id === memory.folderId
+			);
 			assert(
-				folders.has(memory.folderId),
+				folder,
 				`Memory "${memory.id}" references a Folder that does not exist.`
+			);
+			assert(
+				folder.projectId === memory.projectId,
+				`Memory "${memory.id}" references a Folder in a different Project.`
 			);
 		}
 	}
@@ -157,16 +164,20 @@ export async function restoreWorkspaceBundle(bundle, options = {}) {
 	const completed = transactionToPromise(transaction);
 
 	try {
+		// Queue every request synchronously while the transaction is active.
+		// Waiting between requests can allow IndexedDB to auto-commit the transaction.
+		const writeRequests = [];
 		for (const storeName of availableStores) {
 			const store = transaction.objectStore(storeName);
-			await requestToPromise(store.clear());
+			writeRequests.push(requestToPromise(store.clear()));
 
 			const records = bundle.stores[storeName] || [];
 			for (const record of records) {
-				await requestToPromise(store.put(record));
+				writeRequests.push(requestToPromise(store.put(record)));
 			}
 		}
 
+		await Promise.all(writeRequests);
 		await completed;
 
 		return {
