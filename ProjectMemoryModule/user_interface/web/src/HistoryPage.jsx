@@ -131,11 +131,30 @@ function getLineDiff(beforeText, afterText) {
 	return result;
 }
 
+const DISPLAY_FIELDS = {
+	project: ["name", "description"],
+	folder: ["name"],
+	memory: ["title", "description", "content"],
+};
+
+const HIDDEN_METADATA_FIELDS = new Set([
+	"id",
+	"projectId",
+	"folderId",
+	"createdAt",
+	"updatedAt",
+	"deletedAt",
+	"lastUpdatedAt",
+	"timestamp",
+]);
+
 function getChangedFields(event) {
 	const before = event.before && typeof event.before === "object" ? event.before : {};
 	const after = event.after && typeof event.after === "object" ? event.after : {};
+	const allowed = DISPLAY_FIELDS[event.entityType] || [];
 	const keys = [...new Set([...Object.keys(before), ...Object.keys(after)])];
 	return keys
+		.filter((key) => !HIDDEN_METADATA_FIELDS.has(key) && (allowed.includes(key) || !DISPLAY_FIELDS[event.entityType]))
 		.filter((key) => formatValue(before[key]) !== formatValue(after[key]))
 		.map((key) => ({ key, before: before[key], after: after[key] }));
 }
@@ -143,21 +162,29 @@ function getChangedFields(event) {
 function ChangeDiff({ event }) {
 	const fields = getChangedFields(event);
 	if (!event.before || !event.after) {
-		const value = event.after ?? event.before;
+		const value = event.after ?? event.before ?? {};
+		const allowed = DISPLAY_FIELDS[event.entityType] || [];
+		const visibleEntries = Object.entries(value).filter(([key, fieldValue]) =>
+			!HIDDEN_METADATA_FIELDS.has(key) &&
+			(allowed.includes(key) || !DISPLAY_FIELDS[event.entityType]) &&
+			fieldValue !== null && fieldValue !== undefined && fieldValue !== ""
+		);
 		return (
-			<div className="history-diff-block">
-				<div className="history-diff-field-label">
-					{event.action === "deleted" ? "Removed item" : "Added item"}
-				</div>
-				<pre className={event.after ? "history-diff-line added" : "history-diff-line deleted"}>
-					{formatValue(value)}
-				</pre>
+			<div className="history-diff-fields">
+				{visibleEntries.map(([key, fieldValue]) => (
+					<div className="history-diff-block" key={key}>
+						<div className="history-diff-field-label">{key}</div>
+						<pre className={`history-diff-line ${event.after ? "added" : "deleted"}`}>
+							{formatValue(fieldValue)}
+						</pre>
+					</div>
+				))}
 			</div>
 		);
 	}
 
 	if (fields.length === 0) {
-		return <p className="history-no-field-changes">No field-level differences were recorded.</p>;
+		return <p className="history-no-field-changes">No visible content changes were recorded.</p>;
 	}
 
 	return (
@@ -191,11 +218,27 @@ function ChangeDiff({ event }) {
 	);
 }
 
-function VersionPreview({ state }) {
+function getEntityLocation(entity, state) {
+	if (!entity) return "Unknown location";
+	const projects = state.projects || [];
+	const folders = state.folders || [];
+	const project = projects.find((item) => item.id === entity.projectId);
+	const folder = folders.find((item) => item.id === entity.folderId);
+	const parts = [];
+	if (project?.name) parts.push(project.name);
+	if (folder?.name) parts.push(folder.name);
+	if (!folder && entity.entityType === "memory") parts.push("Unfiled");
+	return parts.join(" / ") || "Workspace";
+}
+
+function VersionPreview({ state, events = [] }) {
 	if (!state) return null;
 	const projects = state.projects || [];
 	const folders = state.folders || [];
 	const memories = state.memories || [];
+	const createdIds = new Set(events.filter((event) => event.action === "created").map((event) => `${event.entityType}:${event.entityId}`));
+	const deletedEvents = events.filter((event) => event.action === "deleted" && event.before);
+	const statusClass = (type, id) => createdIds.has(`${type}:${id}`) ? " is-created" : "";
 
 	return (
 		<div className="history-version-preview">
@@ -204,43 +247,73 @@ function VersionPreview({ state }) {
 				<div><strong>{folders.length}</strong><span>Folders</span></div>
 				<div><strong>{memories.length}</strong><span>Memories</span></div>
 			</div>
-			{projects.length === 0 ? (
+			{projects.length === 0 && deletedEvents.length === 0 ? (
 				<div className="history-preview-empty">This version contains no projects.</div>
 			) : projects.map((project) => {
 				const projectFolders = folders.filter((folder) => folder.projectId === project.id);
 				const projectMemories = memories.filter((memory) => memory.projectId === project.id);
 				return (
-					<section className="history-preview-project" key={project.id}>
+					<section className={`history-preview-project${statusClass("project", project.id)}`} key={project.id}>
 						<div className="history-preview-project-heading">
 							<Folder size={16} />
 							<strong>{project.name || "Untitled project"}</strong>
+							{createdIds.has(`project:${project.id}`) && <span className="history-preview-status created">Created</span>}
 						</div>
 						{project.description && <p>{project.description}</p>}
 						{projectFolders.map((folder) => {
 							const folderMemories = projectMemories.filter((memory) => memory.folderId === folder.id);
 							return (
-								<div className="history-preview-folder" key={folder.id}>
-									<div><FolderOpen size={14} /><strong>{folder.name || "Untitled folder"}</strong></div>
+								<div className={`history-preview-folder${statusClass("folder", folder.id)}`} key={folder.id}>
+									<div>
+										<FolderOpen size={14} />
+										<strong>{folder.name || "Untitled folder"}</strong>
+										{createdIds.has(`folder:${folder.id}`) && <span className="history-preview-status created">Created</span>}
+									</div>
 									{folderMemories.length > 0 ? folderMemories.map((memory) => (
-										<div className="history-preview-memory" key={memory.id}>
-											<Brain size={13} />
-											<span>{memory.title || "Untitled memory"}</span>
-										</div>
+										<MemoryVersionCard key={memory.id} memory={memory} state={state} created={createdIds.has(`memory:${memory.id}`)} />
 									)) : <span className="history-preview-muted">No memories</span>}
 								</div>
 							);
 						})}
 						{projectMemories.filter((memory) => !memory.folderId || !projectFolders.some((folder) => folder.id === memory.folderId)).map((memory) => (
-							<div className="history-preview-memory unfiled" key={memory.id}>
-								<Brain size={13} />
-								<span>{memory.title || "Untitled memory"}</span>
-								<small>Unfiled</small>
-							</div>
+							<MemoryVersionCard key={memory.id} memory={memory} state={state} created={createdIds.has(`memory:${memory.id}`)} />
 						))}
 					</section>
 				);
 			})}
+			{deletedEvents.length > 0 && (
+				<section className="history-deleted-preview">
+					<div className="history-deleted-preview-heading">Deleted in this version</div>
+					{deletedEvents.map((event) => {
+						const entity = { ...event.before, entityType: event.entityType };
+						const name = entity.title || entity.name || getEntityLabel(event.entityType);
+						return (
+							<article className="history-deleted-entity" key={event.id || event.entityId}>
+								<div className="history-deleted-entity-title">{name}</div>
+								{entity.description && <p>{entity.description}</p>}
+								{event.entityType === "memory" && entity.content && <pre>{entity.content}</pre>}
+								<div className="history-deleted-location">Was in: {getEntityLocation(entity, state)}</div>
+							</article>
+						);
+					})}
+				</section>
+			)}
 		</div>
+	);
+}
+
+function MemoryVersionCard({ memory, state, created }) {
+	return (
+		<article className={`history-preview-memory-card${created ? " is-created" : ""}`}>
+			<div className="history-preview-memory-title">
+				<Brain size={14} />
+				<strong>{memory.title || "Untitled memory"}</strong>
+				{created && <span className="history-preview-status created">Created</span>}
+			</div>
+			{memory.description && <p className="history-preview-memory-description">{memory.description}</p>}
+			{memory.content && <pre className="history-preview-memory-content">{memory.content}</pre>}
+			<div className="history-preview-memory-location">Location: {getEntityLocation(memory, state)}</div>
+		</article>
 	);
 }
 
@@ -375,7 +448,7 @@ export default function HistoryPage() {
 							) : versionError ? (
 								<div className="history-empty"><p>{versionError}</p></div>
 							) : (
-								<VersionPreview state={versionState} />
+								<VersionPreview state={versionState} events={selectedChangeSet.events || []} />
 							)}
 						</div>
 					)}
