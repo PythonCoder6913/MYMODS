@@ -1056,3 +1056,35 @@ export async function restoreChangeSet(changeSetId) {
 		throw error;
 	}
 }
+
+
+/** Delete historical records and establish a fresh baseline from live data. */
+export async function deleteAllHistory() {
+	const database = await openMemoryDatabase();
+	const transaction = database.transaction(HISTORY_TRANSACTION_STORES, "readwrite");
+	const completed = transactionToPromise(transaction);
+	try {
+		const state = await getWorkspaceState(transaction);
+		const snapshots = transaction.objectStore(STORES.ENTITY_SNAPSHOTS);
+		const changeSets = transaction.objectStore(STORES.CHANGE_SETS);
+		const changeEvents = transaction.objectStore(STORES.CHANGE_EVENTS);
+		await Promise.all([
+			requestToPromise(snapshots.clear()),
+			requestToPromise(changeSets.clear()),
+			requestToPromise(changeEvents.clear()),
+		]);
+		const now = new Date().toISOString();
+		await requestToPromise(snapshots.put(createWorkspaceSnapshot(1, state, "history_reset_baseline")));
+		await requestToPromise(transaction.objectStore(STORES.APP_META).put({
+			key: GLOBAL_VERSION_KEY,
+			value: 1,
+			updatedAt: now,
+		}));
+		await completed;
+		return { globalVersion: 1, baselineCreated: true };
+	} catch (error) {
+		try { transaction.abort(); } catch { /* Transaction may already be inactive. */ }
+		await completed.catch(() => {});
+		throw error;
+	}
+}
