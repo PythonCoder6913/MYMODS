@@ -244,7 +244,7 @@ function toPlainText(value) {
 	return decoder.value.replace(/\n{3,}/g, "\n\n").trim();
 }
 
-function VersionPreview({ state, events = [] }) {
+function VersionPreview({ state, events = [], isBaseline = false }) {
 	if (!state) return null;
 
 	const allProjects = state.projects || [];
@@ -258,13 +258,13 @@ function VersionPreview({ state, events = [] }) {
 	const memoryEvents = activeEvents.filter((event) => event.entityType === "memory");
 
 	const affectedProjectIds = new Set(
-		projectEvents.map((event) => event.entityId)
+		isBaseline ? allProjects.map((project) => project.id) : projectEvents.map((event) => event.entityId)
 	);
 	const affectedFolderIds = new Set(
-		folderEvents.map((event) => event.entityId)
+		isBaseline ? allFolders.map((folder) => folder.id) : folderEvents.map((event) => event.entityId)
 	);
 	const affectedMemoryIds = new Set(
-		memoryEvents.map((event) => event.entityId)
+		isBaseline ? allMemories.map((memory) => memory.id) : memoryEvents.map((event) => event.entityId)
 	);
 
 	const addParentLocation = (entity) => {
@@ -518,7 +518,7 @@ export default function HistoryPage() {
 					</button>
 					<div className="page-heading history-heading">
 						<div>
-							<p className="eyebrow">CHANGE SET · VERSION #{selectedChangeSet.globalVersion ?? selectedChangeSet.versionNumber}</p>
+							<p className="eyebrow">{selectedChangeSet.isBaseline ? "WORKSPACE SNAPSHOT" : "CHANGE SET"} · VERSION #{selectedChangeSet.globalVersion ?? selectedChangeSet.versionNumber}</p>
 							<h1>{getChangeSummary(selectedChangeSet)}</h1>
 							<p className="muted">{formatDate(selectedChangeSet.createdAt)} · {selectedChangeSet.events?.length || 0} changes</p>
 						</div>
@@ -557,24 +557,26 @@ export default function HistoryPage() {
 					) : (
 						<div className="history-version-panel">
 							<div className="history-version-panel-heading">
-								<div><strong>Affected items in change set #{selectedChangeSet.globalVersion ?? selectedChangeSet.versionNumber}</strong><span>Read-only preview. Your current workspace will not be changed.</span></div>
+								<div><strong>{selectedChangeSet.isBaseline ? "Workspace at Version #1" : `Affected items in change set #${selectedChangeSet.globalVersion ?? selectedChangeSet.versionNumber}`}</strong><span>Read-only preview. Your current workspace will not be changed.</span></div>
 							</div>
 							{versionLoading ? (
 								<div className="history-empty"><RefreshCw className="history-loading-icon" size={22} /><p>Reconstructing version...</p></div>
 							) : versionError ? (
 								<div className="history-empty"><p>{versionError}</p></div>
 							) : (
-								<VersionPreview state={versionState} events={selectedChangeSet.events || []} />
+								<VersionPreview state={versionState} events={selectedChangeSet.events || []} isBaseline={selectedChangeSet.isBaseline} />
 							)}
 						</div>
 					)}
 
-					<div className="history-recover-area">
-						<div><strong>Recover this Change Set</strong><span>Affected items are restored to the state immediately after this version. Unrelated items are preserved, and the restore is recorded as a new Change Set.</span></div>
-						<button type="button" className="history-recover-button" onClick={handleRestoreChangeSet} disabled={recoveryLoading}>
-							<RotateCcw size={15} /> {recoveryLoading ? "Restoring..." : "Restore this version"}
-						</button>
-					</div>
+					{!selectedChangeSet.isBaseline && (
+						<div className="history-recover-area">
+							<div><strong>Recover this Change Set</strong><span>Affected items are restored to the state immediately after this version. Unrelated items are preserved, and the restore is recorded as a new Change Set.</span></div>
+							<button type="button" className="history-recover-button" onClick={handleRestoreChangeSet} disabled={recoveryLoading}>
+								<RotateCcw size={15} /> {recoveryLoading ? "Restoring..." : "Restore this version"}
+							</button>
+						</div>
+					)}
 					{recoveryMessage && (
 						<div className="history-recovery-feedback success" role="status">{recoveryMessage}</div>
 					)}
