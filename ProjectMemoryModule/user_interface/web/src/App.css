@@ -1874,17 +1874,19 @@ h1 {
 }
 
 .settings-empty-state {
-  min-height: 190px;
+  min-height: 0;
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   align-items: center;
-  justify-content: center;
-  gap: 10px;
-  padding: 28px;
-  border: 1px dashed var(--border);
-  border-radius: 10px;
+  justify-content: flex-start;
+  gap: 12px;
+  margin: 8px 0 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
   color: var(--muted);
-  text-align: center;
+  text-align: left;
 }
 
 .settings-empty-state > svg {
@@ -1893,13 +1895,22 @@ h1 {
 
 .settings-empty-state strong {
   color: var(--text);
-  font-size: 14px;
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .settings-empty-state span {
   max-width: 390px;
   font-size: 12px;
-  line-height: 1.6;
+  line-height: 1.5;
+}
+
+.settings-empty-state > svg {
+  flex: 0 0 auto;
+}
+
+.settings-input {
+  background: transparent;
 }
 
 .settings-value {
