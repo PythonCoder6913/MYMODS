@@ -1,6 +1,5 @@
 
 import MemoryPage from "./MemoryPage";
-import RecoveryPage from "./RecoveryPage";
 import { useEffect, useState } from "react";
 import {
 	Activity,
@@ -18,7 +17,6 @@ import {
 	Pencil,
 	Trash2,
 	X,
-	Archive,
 } from "lucide-react";
 import "./App.css";
 import { projectRepository } from "./storage/projectRepository";
@@ -88,17 +86,6 @@ function App() {
 		setTotalMemories(memoryCount);
 	}
 
-	async function handleProjectRestored() {
-		try {
-			await refreshWorkspace();
-			setProjectsExpanded(true);
-		} catch (error) {
-			console.error("Failed to refresh workspace:", error);
-			window.alert(
-				"Project was restored, but the workspace could not refresh."
-			);
-		}
-	}
 
 	async function createProject() {
 		const name = window.prompt("Enter project name:");
@@ -172,7 +159,7 @@ function App() {
 		}
 
 		const confirmed = window.confirm(
-			`Delete "${project.name}" and all its folders and memories? This project will be recoverable from Recovery.`
+			`Delete "${project.name}" and all its folders and memories? This project will be recoverable from History.`
 		);
 
 		if (!confirmed) return;
@@ -219,11 +206,11 @@ function App() {
 					</button>
 
 					<button
-						className={`nav-item ${page === "Recovery" ? "active" : ""}`}
-						onClick={() => navigate("Recovery")}
+						className={`nav-item ${page === "History" ? "active" : ""}`}
+						onClick={() => navigate("History")}
 					>
-						<Archive aria-hidden="true" />
-						Recovery
+						<Activity aria-hidden="true" />
+						History
 					</button>
 
 					<p className="nav-label project-label">PROJECTS</p>
@@ -402,9 +389,10 @@ function App() {
 									/>
 								)}
 
-								{page === "Recovery" && (
-									<RecoveryPage
-										onProjectRestored={handleProjectRestored}
+								{page === "History" && (
+									<PlaceholderPage
+										title="History"
+										description="Browse workspace activity and restore previous states from the global timeline."
 									/>
 								)}
 
