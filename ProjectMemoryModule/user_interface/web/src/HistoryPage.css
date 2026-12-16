@@ -351,7 +351,7 @@
 	overflow: hidden;
 	border: 1px solid var(--border);
 	border-radius: 7px;
-	background: #0d1117;
+	background: var(--surface);
 }
 
 .history-diff-line {
@@ -377,23 +377,23 @@
 }
 
 .history-diff-line.unchanged {
-	color: #ffffff;
+	color: var(--text);
 	background: transparent;
 }
 
 .history-diff-line.added {
-	color: #86efac;
-	background: rgba(34, 197, 94, 0.13);
+	color: var(--success);
+	background: var(--success-soft);
 }
 
 .history-diff-line.deleted {
-	color: #fca5a5;
-	background: rgba(239, 68, 68, 0.13);
+	color: var(--danger);
+	background: var(--danger-soft);
 }
 
 .history-diff-line.deleted pre {
 	text-decoration: line-through;
-	text-decoration-color: #ef4444;
+	text-decoration-color: var(--danger);
 }
 
 .history-diff-marker {
@@ -630,12 +630,12 @@
 
 /* Content-only historical version preview */
 .history-preview-project.is-created {
-	border-color: rgba(34, 197, 94, 0.55);
-	background: rgba(34, 197, 94, 0.045);
+	border-color: var(--success);
+	background: color-mix(in srgb, var(--success-soft) 35%, var(--surface));
 }
 
 .history-preview-folder.is-created {
-	border-left-color: rgba(34, 197, 94, 0.7);
+	border-left-color: var(--success);
 }
 
 .history-preview-status {
@@ -649,8 +649,8 @@
 }
 
 .history-preview-status.created {
-	background: rgba(34, 197, 94, 0.13);
-	color: #86efac;
+	background: var(--success-soft);
+	color: var(--success);
 }
 
 .history-preview-memory-card {
@@ -663,8 +663,8 @@
 }
 
 .history-preview-memory-card.is-created {
-	border-color: rgba(34, 197, 94, 0.55);
-	background: rgba(34, 197, 94, 0.07);
+	border-color: var(--success);
+	background: color-mix(in srgb, var(--success-soft) 55%, var(--surface));
 }
 
 .history-preview-memory-title {
@@ -723,7 +723,7 @@
 }
 
 .history-deleted-preview-heading {
-	color: #fca5a5;
+	color: var(--danger);
 	font-size: 12px;
 	font-weight: 700;
 }
@@ -759,7 +759,7 @@
 	margin: 8px 0 0;
 	padding: 9px;
 	border-radius: 6px;
-	background: rgba(239, 68, 68, 0.09);
+	background: var(--danger-soft);
 	color: #fca5a5;
 	font-family: inherit;
 	font-size: 12px;
