@@ -1675,3 +1675,27 @@ h1 {
 		flex-direction: column;
 	}
 }
+
+
+.recent-activity-summary-main {
+	display: flex;
+	align-items: center;
+	gap: 14px;
+}
+
+.recent-activity-icon {
+	display: grid;
+	place-items: center;
+	width: 42px;
+	height: 42px;
+	flex: 0 0 42px;
+	border-radius: 10px;
+	background: var(--surface-hover);
+	color: var(--accent);
+}
+
+.recent-activity-summary-text {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
