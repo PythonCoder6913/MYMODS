@@ -8,6 +8,8 @@ import {
 
 const GLOBAL_VERSION_KEY = "globalVersion";
 const CHECKPOINT_INTERVAL_KEY = "checkpointInterval";
+const RECENT_ACTIVITY_RANGE_KEY = "recentActivityRange";
+const DEFAULT_RECENT_ACTIVITY_RANGE = "7d";
 const DEFAULT_CHECKPOINT_INTERVAL = 10;
 const WORKSPACE_ENTITY_ID = "workspace";
 
@@ -393,6 +395,59 @@ export async function getCurrentGlobalVersion() {
 		await completed;
 
 		return metadata?.value || 0;
+	} catch (error) {
+		await completed.catch(() => {});
+		throw error;
+	}
+}
+
+/**
+ * Gets the configured Recent Activity time range.
+ */
+export async function getRecentActivityRange() {
+	const database = await openMemoryDatabase();
+	const transaction = database.transaction([STORES.APP_META], "readonly");
+	const completed = transactionToPromise(transaction);
+
+	try {
+		const metadata = await requestToPromise(
+			transaction.objectStore(STORES.APP_META).get(RECENT_ACTIVITY_RANGE_KEY)
+		);
+		await completed;
+
+		const validRanges = ["24h", "7d", "30d", "90d", "all"];
+		return validRanges.includes(metadata?.value)
+			? metadata.value
+			: DEFAULT_RECENT_ACTIVITY_RANGE;
+	} catch (error) {
+		await completed.catch(() => {});
+		throw error;
+	}
+}
+
+/**
+ * Saves the Recent Activity time range in global workspace settings.
+ */
+export async function setRecentActivityRange(value) {
+	const validRanges = ["24h", "7d", "30d", "90d", "all"];
+	if (!validRanges.includes(value)) {
+		throw new Error("Invalid Recent Activity time range.");
+	}
+
+	const database = await openMemoryDatabase();
+	const transaction = database.transaction([STORES.APP_META], "readwrite");
+	const completed = transactionToPromise(transaction);
+
+	try {
+		await requestToPromise(
+			transaction.objectStore(STORES.APP_META).put({
+				key: RECENT_ACTIVITY_RANGE_KEY,
+				value,
+				updatedAt: new Date().toISOString(),
+			})
+		);
+		await completed;
+		return value;
 	} catch (error) {
 		await completed.catch(() => {});
 		throw error;
