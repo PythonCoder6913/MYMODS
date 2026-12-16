@@ -983,11 +983,53 @@ export async function restoreChangeSet(changeSetId) {
 		throw new Error("A Change Set ID is required.");
 	}
 
+	// Read the selected version first. Its reconstructed state supplies any
+	// parent Project or Folder that must be brought back with a restored child.
 	const database = await openMemoryDatabase();
-	const transaction = database.transaction(
-		HISTORY_TRANSACTION_STORES,
-		"readwrite"
+	const readTransaction = database.transaction(
+		[STORES.CHANGE_SETS, STORES.CHANGE_EVENTS],
+		"readonly"
 	);
+	const readCompleted = transactionToPromise(readTransaction);
+	let changeSet;
+	let events;
+
+	try {
+		[changeSet, events] = await Promise.all([
+			requestToPromise(readTransaction.objectStore(STORES.CHANGE_SETS).get(changeSetId)),
+			requestToPromise(readTransaction.objectStore(STORES.CHANGE_EVENTS).index("changeSetId").getAll(changeSetId)),
+		]);
+		await readCompleted;
+	} catch (error) {
+		await readCompleted.catch(() => {});
+		throw error;
+	}
+
+	if (!changeSet) throw new Error("The selected Change Set no longer exists.");
+	events.sort((a, b) => a.sequence - b.sequence);
+	if (
+		!events.length ||
+		!Number.isInteger(changeSet.eventCount) ||
+		events.length !== changeSet.eventCount
+	) {
+		throw new Error("This Change Set has incomplete event data and cannot be restored safely.");
+	}
+
+	const selectedVersion = changeSet.globalVersion ?? changeSet.versionNumber;
+	for (let index = 0; index < events.length; index += 1) {
+		if (
+			events[index].sequence !== index + 1 ||
+			events[index].changeSetId !== changeSet.id ||
+			events[index].globalVersion !== selectedVersion
+		) {
+			throw new Error("This Change Set contains invalid or inconsistent event ordering.");
+		}
+	}
+
+	const historical = await reconstructWorkspaceAtVersion(selectedVersion);
+	const historicalState = historical.state;
+
+	const transaction = database.transaction(HISTORY_TRANSACTION_STORES, "readwrite");
 	const completed = transactionToPromise(transaction);
 
 	try {
@@ -996,33 +1038,26 @@ export async function restoreChangeSet(changeSetId) {
 		const projectStore = transaction.objectStore(STORES.PROJECTS);
 		const folderStore = transaction.objectStore(STORES.FOLDERS);
 		const memoryStore = transaction.objectStore(STORES.MEMORIES);
-		const [changeSet, events, projects, folders, memories] =
-			await Promise.all([
-				requestToPromise(changeSetStore.get(changeSetId)),
-				requestToPromise(eventStore.index("changeSetId").getAll(changeSetId)),
-				requestToPromise(projectStore.getAll()),
-				requestToPromise(folderStore.getAll()),
-				requestToPromise(memoryStore.getAll()),
-			]);
+		const [latestChangeSet, latestEvents, projects, folders, memories] = await Promise.all([
+			requestToPromise(changeSetStore.get(changeSetId)),
+			requestToPromise(eventStore.index("changeSetId").getAll(changeSetId)),
+			requestToPromise(projectStore.getAll()),
+			requestToPromise(folderStore.getAll()),
+			requestToPromise(memoryStore.getAll()),
+		]);
 
-		if (!changeSet) throw new Error("The selected Change Set no longer exists.");
-		events.sort((a, b) => a.sequence - b.sequence);
-		if (
-			!events.length ||
-			!Number.isInteger(changeSet.eventCount) ||
-			events.length !== changeSet.eventCount
-		) {
-			throw new Error("This Change Set has incomplete event data and cannot be restored safely.");
+		if (!latestChangeSet || latestChangeSet.globalVersion !== changeSet.globalVersion) {
+			throw new Error("The selected Change Set changed while Restore was preparing. Please try again.");
 		}
-		const selectedVersion = changeSet.globalVersion ?? changeSet.versionNumber;
-		for (let index = 0; index < events.length; index += 1) {
-			if (
-				events[index].sequence !== index + 1 ||
-				events[index].changeSetId !== changeSet.id ||
-				events[index].globalVersion !== selectedVersion
-			) {
-				throw new Error("This Change Set contains invalid or inconsistent event ordering.");
-			}
+		latestEvents.sort((a, b) => a.sequence - b.sequence);
+		if (
+			latestEvents.length !== events.length ||
+			latestEvents.some((event, index) =>
+				event.id !== events[index].id ||
+				event.sequence !== events[index].sequence
+			)
+		) {
+			throw new Error("The selected Change Set changed while Restore was preparing. Please try again.");
 		}
 
 		const collectionByEntityType = {
@@ -1043,10 +1078,9 @@ export async function restoreChangeSet(changeSetId) {
 		const restoredEvents = [];
 		const conflicts = [];
 
-		// A Change Set may contain more than one event for the same entity.
-		// Its target state is the final event's after-state in sequence order.
+		// Use the final after-state for each entity in the selected Change Set.
 		const finalEventByEntity = new Map();
-		for (const event of events) {
+		for (const event of latestEvents) {
 			const key = `${event.entityType}:${event.entityId}`;
 			finalEventByEntity.set(key, event);
 		}
@@ -1082,7 +1116,6 @@ export async function restoreChangeSet(changeSetId) {
 			}
 
 			if (areRecordsEqual(current, desired)) continue;
-
 			if (index !== -1) collection.splice(index, 1);
 			if (desired !== null) collection.push(cloneData(desired));
 
@@ -1103,8 +1136,89 @@ export async function restoreChangeSet(changeSetId) {
 				relatedEntities: event.relatedEntities || [],
 			}));
 		}
+
 		if (conflicts.length) {
 			const error = new Error("Restore stopped because the selected Change Set contains invalid data.");
+			error.name = "RestoreConflictError";
+			error.conflicts = conflicts;
+			throw error;
+		}
+
+		// Restoring a Memory or Folder also requires its parent records.
+		// Bring back only missing dependencies from the selected historical
+		// version; unrelated current records and newer parent edits are kept.
+		const addDependency = (entityType, desired) => {
+			const collectionName = collectionByEntityType[entityType];
+			if (!collectionName || !desired?.id) return false;
+			const collection = workingState[collectionName];
+			const index = collection.findIndex((item) => item.id === desired.id);
+			const current = index === -1 ? null : collection[index];
+			if (areRecordsEqual(current, desired)) return true;
+			if (index !== -1) collection.splice(index, 1);
+			collection.push(cloneData(desired));
+			restoredEvents.push(createChangeEvent({
+				entityType,
+				entityId: desired.id,
+				action: current ? "updated" : "created",
+				projectId: desired.projectId || (entityType === "project" ? desired.id : null),
+				before: current,
+				after: desired,
+				relatedEntities: [],
+			}));
+			return true;
+		};
+
+		const ensureProject = (projectId) => {
+			if (!projectId) return false;
+			if (workingState.projects.some((item) => item.id === projectId)) return true;
+			const historicalProject = historicalState.projects.find((item) => item.id === projectId);
+			return historicalProject ? addDependency("project", historicalProject) : false;
+		};
+
+		const ensureFolder = (folderId, projectId) => {
+			if (!folderId) return true;
+			const currentFolder = workingState.folders.find((item) => item.id === folderId);
+			if (currentFolder && currentFolder.projectId === projectId) return true;
+			const historicalFolder = historicalState.folders.find((item) =>
+				item.id === folderId && item.projectId === projectId
+			);
+			return historicalFolder ? addDependency("folder", historicalFolder) : false;
+		};
+
+		for (const event of restoredEvents.slice()) {
+			if (!event.after) continue;
+			if (event.entityType === "folder") {
+				if (!ensureProject(event.after.projectId)) {
+					conflicts.push({
+						entityType: "folder",
+						entityId: event.entityId,
+						name: event.after.name || event.entityId,
+						reason: "The Folder's parent Project is unavailable in the selected historical version.",
+					});
+				}
+			} else if (event.entityType === "memory") {
+				if (!ensureProject(event.after.projectId)) {
+					conflicts.push({
+						entityType: "memory",
+						entityId: event.entityId,
+						name: event.after.title || event.entityId,
+						reason: "The Memory's parent Project is unavailable in the selected historical version.",
+					});
+					continue;
+				}
+				if (!ensureFolder(event.after.folderId, event.after.projectId)) {
+					conflicts.push({
+						entityType: "memory",
+						entityId: event.entityId,
+						name: event.after.title || event.entityId,
+						reason: "The Memory's parent Folder is unavailable in the selected historical version.",
+					});
+				}
+			}
+		}
+
+		if (conflicts.length) {
+			const error = new Error("Restore stopped because one or more required parent records could not be recovered.");
 			error.name = "RestoreConflictError";
 			error.conflicts = conflicts;
 			throw error;
@@ -1133,7 +1247,6 @@ export async function restoreChangeSet(changeSetId) {
 			};
 		}
 
-		// Apply only the entities touched by this Change Set.
 		for (const event of restoredEvents) {
 			const store = storeByEntityType[event.entityType];
 			if (event.after === null) {
@@ -1143,16 +1256,11 @@ export async function restoreChangeSet(changeSetId) {
 			}
 		}
 
-		// Keep Deleted Project archives intact. A historical restore may bring
-		// the Project record back without restoring every archived child entity.
-		// The archive remains the recovery source until the user explicitly
-		// restores or removes it through the Recovery workflow.
-
 		const restoredChangeSet = await appendChangeSet(
 			transaction,
 			restoredEvents,
 			{
-				description: `Restored workspace state from Change Set #${changeSet.globalVersion ?? changeSet.versionNumber}`,
+				description: `Restored workspace state from Change Set #${selectedVersion}`,
 				reason: "restore_version",
 			}
 		);
@@ -1169,7 +1277,6 @@ export async function restoreChangeSet(changeSetId) {
 		throw error;
 	}
 }
-
 
 /**
  * Restores the complete workspace to a reconstructed historical version.
