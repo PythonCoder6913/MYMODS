@@ -31,6 +31,7 @@ import {
 	setRecentActivityRange,
 	getCheckpointInterval,
 	setCheckpointInterval,
+	deleteAllHistory,
 } from "./storage/versionRepository";
 
 function App() {
@@ -711,6 +712,10 @@ function SettingsPage({
 	const [checkpointInterval, setCheckpointIntervalState] = useState(10);
 	const [settingsSaving, setSettingsSaving] = useState(false);
 	const [settingsError, setSettingsError] = useState("");
+	const [showDeleteHistory, setShowDeleteHistory] = useState(false);
+	const [deletePhrase, setDeletePhrase] = useState("");
+	const [deleteHistoryLoading, setDeleteHistoryLoading] = useState(false);
+	const [deleteHistoryError, setDeleteHistoryError] = useState("");
 
 	useEffect(() => {
 		let active = true;
@@ -733,6 +738,22 @@ function SettingsPage({
 			active = false;
 		};
 	}, []);
+
+	async function handleDeleteAllHistory() {
+		if (deletePhrase !== "I want to delete history" || deleteHistoryLoading) return;
+		setDeleteHistoryLoading(true);
+		setDeleteHistoryError("");
+		try {
+			await deleteAllHistory();
+			setShowDeleteHistory(false);
+			setDeletePhrase("");
+		} catch (error) {
+			console.error("Failed to delete all history:", error);
+			setDeleteHistoryError(error.message || "Could not delete history.");
+		} finally {
+			setDeleteHistoryLoading(false);
+		}
+	}
 
 	async function updateSetting(save, value, updateState) {
 		updateState(value);
@@ -954,6 +975,32 @@ function SettingsPage({
 							<strong>Storage management is coming next</strong>
 							<span>Provider selection, usage overview, and Manage Storage will be added here.</span>
 						</div>
+						<section className="storage-danger-zone">
+							<div className="storage-danger-zone-copy">
+								<strong><Trash2 size={15} /> Danger Zone</strong>
+								<p>Permanently delete all Change Sets, Change Events and historical snapshots. Your current Projects, Folders and Memories will remain untouched.</p>
+							</div>
+							<button type="button" className="storage-delete-all-button" onClick={() => { setDeletePhrase(""); setDeleteHistoryError(""); setShowDeleteHistory(true); }}>
+								<Trash2 size={15} /> Delete All History
+							</button>
+						</section>
+						{showDeleteHistory && (
+							<div className="storage-modal-backdrop" role="presentation">
+								<section className="storage-delete-modal" role="dialog" aria-modal="true" aria-labelledby="storage-delete-title">
+									<div className="storage-delete-modal-heading"><Trash2 size={18} /><strong id="storage-delete-title">Delete all history?</strong></div>
+									<p>This permanently deletes all historical Change Sets, Change Events and snapshots. Current Projects, Folders and Memories will not be changed. A fresh Version #1 baseline will be created.</p>
+									<label htmlFor="storage-delete-confirmation">Type this exact sentence to confirm:</label>
+									<code>I want to delete history</code>
+									<input id="storage-delete-confirmation" type="text" value={deletePhrase} onChange={(event) => setDeletePhrase(event.target.value)} placeholder="Type confirmation phrase..." autoComplete="off" />
+									{deleteHistoryError && <div className="storage-delete-error" role="alert">{deleteHistoryError}</div>}
+									<div className="storage-delete-modal-actions">
+										<button type="button" onClick={() => { if (!deleteHistoryLoading) setShowDeleteHistory(false); }} disabled={deleteHistoryLoading}>Cancel</button>
+										<button type="button" onClick={handleDeleteAllHistory} disabled={deletePhrase !== "I want to delete history" || deleteHistoryLoading}>{deleteHistoryLoading ? "Deleting..." : "Delete All History"}</button>
+									</div>
+								</section>
+							</div>
+						)}
+
 					</>
 				)}
 
