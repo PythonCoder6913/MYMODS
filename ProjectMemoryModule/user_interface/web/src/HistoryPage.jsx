@@ -311,7 +311,7 @@ function VersionPreview({ state, events = [], isBaseline = false }) {
 			</div>
 
 			{!hasVisibleItems ? (
-				<div className="history-preview-empty">No affected items were recorded in this change set.</div>
+				<div className="history-preview-empty">{isBaseline ? "This Version #1 snapshot contains an empty workspace." : "No affected items were recorded in this change set."}</div>
 			) : (
 				projects.map((project) => {
 					const projectFolders = folders.filter((folder) => folder.projectId === project.id);
@@ -551,7 +551,7 @@ export default function HistoryPage() {
 								);
 							})}
 							{(!selectedChangeSet.events || selectedChangeSet.events.length === 0) && (
-								<div className="history-empty">No individual changes were recorded for this version.</div>
+								<div className="history-empty">{selectedChangeSet.isBaseline ? "This is the complete workspace state captured at Version #1." : "No individual changes were recorded for this version."}</div>
 							)}
 						</div>
 					) : (
