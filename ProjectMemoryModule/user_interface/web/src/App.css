@@ -1557,3 +1557,121 @@ h1 {
 	word-break: break-word;
 	white-space: normal;
 }
+
+
+/* Dashboard Recent Activity */
+.recent-activity-card {
+	width: 100%;
+	padding: 20px 22px;
+	border: 1px solid var(--border);
+	border-radius: 10px;
+	background: var(--surface);
+	color: var(--text);
+	text-align: left;
+	cursor: pointer;
+	transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.recent-activity-card:hover {
+	border-color: var(--accent);
+	background: var(--surface-hover);
+}
+
+.recent-activity-summary {
+	display: flex;
+	align-items: flex-end;
+	justify-content: space-between;
+	gap: 16px;
+	padding-bottom: 16px;
+	border-bottom: 1px solid var(--border);
+}
+
+.recent-activity-summary > div {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.recent-activity-label {
+	color: var(--muted);
+	font-size: 10px;
+	font-weight: 700;
+	letter-spacing: 0.07em;
+}
+
+.recent-activity-count {
+	font-size: 30px;
+	line-height: 1;
+	font-variant-numeric: tabular-nums;
+}
+
+.recent-activity-period {
+	color: var(--muted);
+	font-size: 12px;
+}
+
+.recent-activity-list {
+	display: flex;
+	flex-direction: column;
+}
+
+.recent-activity-list > p {
+	margin: 0;
+	padding: 18px 0;
+	color: var(--muted);
+	font-size: 13px;
+}
+
+.recent-activity-item {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 16px;
+	padding: 13px 0;
+	border-bottom: 1px solid var(--border);
+}
+
+.recent-activity-item span {
+	min-width: 0;
+	overflow: hidden;
+	color: var(--text);
+	font-size: 13px;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.recent-activity-item small {
+	flex-shrink: 0;
+	color: var(--muted);
+	font-size: 11px;
+}
+
+.recent-activity-footer {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 7px;
+	padding-top: 15px;
+	color: var(--accent);
+	font-size: 12px;
+	font-weight: 600;
+}
+
+.settings-error {
+	margin: 10px 0 0;
+	color: #cf222e;
+	font-size: 12px;
+}
+
+@media (max-width: 600px) {
+	.recent-activity-item {
+		align-items: flex-start;
+		flex-direction: column;
+		gap: 5px;
+	}
+
+	.recent-activity-summary {
+		align-items: flex-start;
+		flex-direction: column;
+	}
+}
