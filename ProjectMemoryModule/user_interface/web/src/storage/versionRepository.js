@@ -878,14 +878,13 @@ function validateWorkspaceRelationships(state) {
 }
 
 /**
- * Reverts exactly one Change Set using Git-Revert semantics.
+ * Restores the state immediately after one Change Set.
  *
- * Every affected entity must still match the Change Set's recorded
- * after-state. Any later modification or dependent data that would be
- * orphaned causes the whole transaction to abort without changing data.
- * A successful revert is appended as a brand-new Change Set.
+ * Only entities recorded by the selected Change Set are restored.
+ * Unrelated workspace data is preserved. The operation is atomic and
+ * is recorded as a new Change Set describing the current-to-restored state.
  */
-export async function revertChangeSet(changeSetId) {
+export async function restoreChangeSet(changeSetId) {
 	if (!changeSetId) {
 		throw new Error("A Change Set ID is required.");
 	}
@@ -915,11 +914,9 @@ export async function revertChangeSet(changeSetId) {
 				requestToPromise(deletedProjectStore.getAll()),
 			]);
 
-		if (!changeSet) {
-			throw new Error("The selected Change Set no longer exists.");
-		}
+		if (!changeSet) throw new Error("The selected Change Set no longer exists.");
 		if (!events.length || events.length !== changeSet.eventCount) {
-			throw new Error("This Change Set has incomplete event data and cannot be safely reverted.");
+			throw new Error("This Change Set has incomplete event data and cannot be restored safely.");
 		}
 
 		const collectionByEntityType = {
@@ -927,7 +924,7 @@ export async function revertChangeSet(changeSetId) {
 			folder: "folders",
 			memory: "memories",
 		};
-		const storesByEntityType = {
+		const storeByEntityType = {
 			project: projectStore,
 			folder: folderStore,
 			memory: memoryStore,
@@ -937,100 +934,75 @@ export async function revertChangeSet(changeSetId) {
 			folders: cloneData(folders),
 			memories: cloneData(memories),
 		};
+		const restoredEvents = [];
 		const conflicts = [];
-		const reversedEvents = [];
 
-		const reverseOrderedEvents = [...events].sort(
+		// Process the selected Change Set in reverse sequence so compound
+		// operations (such as deleting a Folder and moving its Memories)
+		// are restored consistently.
+		const orderedEvents = [...events].sort(
 			(a, b) => (b.sequence || 0) - (a.sequence || 0)
 		);
 
-		for (const event of reverseOrderedEvents) {
+		for (const event of orderedEvents) {
 			const collectionName = collectionByEntityType[event.entityType];
-			if (!collectionName || !Array.isArray(workingState[collectionName])) {
+			if (!collectionName) {
 				conflicts.push({
 					entityType: event.entityType,
 					entityId: event.entityId,
-					name: event.before?.title || event.before?.name || event.entityId,
+					name: event.entityId,
 					reason: "Unsupported entity type.",
 				});
 				continue;
 			}
 
 			const collection = workingState[collectionName];
-			const currentIndex = collection.findIndex((item) => item.id === event.entityId);
-			const current = currentIndex === -1 ? null : collection[currentIndex];
-			const expected = event.after ?? null;
-			const desired = event.before ?? null;
+			const index = collection.findIndex((item) => item.id === event.entityId);
+			const current = index === -1 ? null : collection[index];
+			const desired = event.after ?? null;
 
-			if (!areRecordsEqual(current, expected)) {
-				conflicts.push({
-					entityType: event.entityType,
-					entityId: event.entityId,
-					name: current?.title || current?.name || event.before?.title || event.before?.name || event.entityId,
-					reason: expected === null
-						? "The item now exists, although this Change Set recorded it as deleted."
-						: current === null
-							? "The item no longer exists in its expected state."
-							: "The item has changed since this Change Set was created.",
-				});
-				continue;
-			}
-
-			if (desired !== null && desired.id !== event.entityId) {
+			if (desired !== null && (typeof desired !== "object" || desired.id !== event.entityId)) {
 				conflicts.push({
 					entityType: event.entityType,
 					entityId: event.entityId,
 					name: event.entityId,
-					reason: "The recorded before-state has an inconsistent ID.",
+					reason: "The recorded version contains an invalid entity state.",
 				});
 				continue;
 			}
 
-			if (currentIndex !== -1) {
-				collection.splice(currentIndex, 1);
-			}
-			if (desired !== null) {
-				collection.push(cloneData(desired));
-			}
+			if (index !== -1) collection.splice(index, 1);
+			if (desired !== null) collection.push(cloneData(desired));
 
-			const action = desired === null
-				? "deleted"
-				: current === null
-					? "created"
-					: event.entityType === "memory" &&
-						(current.folderId || "") !== (desired.folderId || "")
-						? "moved"
-						: "updated";
-
-			const projectId =
-				desired?.projectId || current?.projectId || event.projectId || null;
-
-			reversedEvents.push(createChangeEvent({
+			restoredEvents.push(createChangeEvent({
 				entityType: event.entityType,
 				entityId: event.entityId,
-				action,
-				projectId,
+				action: desired === null
+					? "deleted"
+					: current === null
+						? "created"
+						: event.entityType === "memory" &&
+							(current.folderId || "") !== (desired.folderId || "")
+							? "moved"
+							: "updated",
+				projectId: desired?.projectId || current?.projectId || event.projectId || null,
 				before: current,
 				after: desired,
 				relatedEntities: event.relatedEntities || [],
 			}));
 		}
 
-		if (conflicts.length > 0) {
-			const error = new Error(
-				"Recovery stopped because one or more affected items have changed."
-			);
-			error.name = "RecoveryConflictError";
+		if (conflicts.length) {
+			const error = new Error("Restore stopped because the selected Change Set contains invalid data.");
+			error.name = "RestoreConflictError";
 			error.conflicts = conflicts;
 			throw error;
 		}
 
 		const relationshipError = validateWorkspaceRelationships(workingState);
 		if (relationshipError) {
-			const error = new Error(
-				"Recovery would break the Project / Folder / Memory structure."
-			);
-			error.name = "RecoveryConflictError";
+			const error = new Error("Restore would break the Project / Folder / Memory structure.");
+			error.name = "RestoreConflictError";
 			error.conflicts = [{
 				entityType: "workspace",
 				entityId: "workspace",
@@ -1040,51 +1012,47 @@ export async function revertChangeSet(changeSetId) {
 			throw error;
 		}
 
-		// All checks passed. Apply the complete reverse operation atomically.
-		for (const event of reverseOrderedEvents) {
-			const collectionName = collectionByEntityType[event.entityType];
-			const store = storesByEntityType[event.entityType];
-			const desired = event.before ?? null;
-
-			if (desired === null) {
+		// Apply only the entities touched by this Change Set.
+		for (const event of restoredEvents) {
+			const store = storeByEntityType[event.entityType];
+			if (event.after === null) {
 				await requestToPromise(store.delete(event.entityId));
 			} else {
-				await requestToPromise(store.put(cloneData(desired)));
+				await requestToPromise(store.put(cloneData(event.after)));
 			}
 		}
 
-		// A deleted Project's archive is no longer needed after its deletion is reverted.
-		const matchingArchives = deletedProjects.filter(
-			(item) => item.deletionChangeSetId === changeSetId
+		// Remove archived Project data only when this selected version's
+		// resulting state has the Project present again.
+		const restoredProjectIds = new Set(
+			restoredEvents
+				.filter((event) => event.entityType === "project" && event.after)
+				.map((event) => event.entityId)
 		);
-		for (const archive of matchingArchives) {
-			await requestToPromise(deletedProjectStore.delete(archive.projectId));
+		for (const archive of deletedProjects) {
+			if (restoredProjectIds.has(archive.projectId)) {
+				await requestToPromise(deletedProjectStore.delete(archive.projectId));
+			}
 		}
 
-		const revertedChangeSet = await appendChangeSet(
+		const restoredChangeSet = await appendChangeSet(
 			transaction,
-			reversedEvents,
+			restoredEvents,
 			{
-				description: `Reverted Change Set #${changeSet.globalVersion ?? changeSet.versionNumber}`,
-				reason: "revert",
+				description: `Restored workspace state from Change Set #${changeSet.globalVersion ?? changeSet.versionNumber}`,
+				reason: "restore_version",
 			}
 		);
 
 		await completed;
-
 		return {
 			originalChangeSetId: changeSetId,
-			changeSet: revertedChangeSet,
-			revertedEventCount: reversedEvents.length,
+			changeSet: restoredChangeSet,
+			restoredEventCount: restoredEvents.length,
 		};
 	} catch (error) {
-		try {
-			transaction.abort();
-		} catch {
-			// Transaction may already be inactive.
-		}
+		try { transaction.abort(); } catch { /* Transaction may already be inactive. */ }
 		await completed.catch(() => {});
 		throw error;
 	}
 }
-
