@@ -220,8 +220,8 @@ function ChangeDiff({ event }) {
 
 function getEntityLocation(entity, locationState) {
 	if (!entity) return "Unknown location";
-	const projects = state.projects || [];
-	const folders = state.folders || [];
+	const projects = locationState.projects || [];
+	const folders = locationState.folders || [];
 	const project = projects.find((item) => item.id === entity.projectId);
 	const folder = folders.find((item) => item.id === entity.folderId);
 	const parts = [];
