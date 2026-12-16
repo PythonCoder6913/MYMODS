@@ -717,9 +717,9 @@
 	gap: 10px;
 	margin-top: 8px;
 	padding: 14px;
-	border: 1px solid rgba(239, 68, 68, 0.45);
+	border: 1px solid var(--danger);
 	border-radius: 9px;
-	background: rgba(239, 68, 68, 0.045);
+	background: color-mix(in srgb, var(--danger-soft) 35%, var(--surface));
 }
 
 .history-deleted-preview-heading {
@@ -730,27 +730,27 @@
 
 .history-deleted-entity {
 	padding: 11px;
-	border: 1px solid rgba(239, 68, 68, 0.3);
+	border: 1px solid var(--danger);
 	border-radius: 7px;
-	background: rgba(239, 68, 68, 0.07);
-	color: #fca5a5;
+	background: color-mix(in srgb, var(--danger-soft) 55%, var(--surface));
+	color: var(--danger);
 }
 
 .history-deleted-entity-title {
 	font-size: 13px;
 	font-weight: 650;
 	text-decoration: line-through;
-	text-decoration-color: #ef4444;
+	text-decoration-color: var(--danger);
 }
 
 .history-deleted-entity p {
 	margin: 8px 0 0;
-	color: #fca5a5;
+	color: var(--danger);
 	font-size: 12px;
 	white-space: pre-wrap;
 	overflow-wrap: anywhere;
 	text-decoration: line-through;
-	text-decoration-color: #ef4444;
+	text-decoration-color: var(--danger);
 }
 
 .history-deleted-entity pre {
@@ -760,19 +760,19 @@
 	padding: 9px;
 	border-radius: 6px;
 	background: var(--danger-soft);
-	color: #fca5a5;
+	color: var(--danger);
 	font-family: inherit;
 	font-size: 12px;
 	line-height: 1.55;
 	white-space: pre-wrap;
 	overflow-wrap: anywhere;
 	text-decoration: line-through;
-	text-decoration-color: #ef4444;
+	text-decoration-color: var(--danger);
 }
 
 .history-deleted-location {
 	margin-top: 9px;
-	color: #fca5a5;
+	color: var(--danger);
 	font-size: 10px;
 	text-decoration: none;
 }
@@ -794,8 +794,8 @@
 }
 
 .history-preview-folder.is-created {
-	border: 1px solid rgba(34, 197, 94, 0.65);
-	background: rgba(34, 197, 94, 0.055);
+	border: 1px solid var(--success);
+	background: color-mix(in srgb, var(--success-soft) 40%, var(--surface));
 }
 
 .history-preview-memory-card {
