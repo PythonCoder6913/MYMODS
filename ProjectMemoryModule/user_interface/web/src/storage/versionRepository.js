@@ -1063,7 +1063,7 @@ export async function revertChangeSet(changeSetId) {
 
 		const revertedChangeSet = await appendChangeSet(
 			transaction,
-			reversedEvents.reverse(),
+			reversedEvents,
 			{
 				description: `Reverted Change Set #${changeSet.globalVersion ?? changeSet.versionNumber}`,
 				reason: "revert",
