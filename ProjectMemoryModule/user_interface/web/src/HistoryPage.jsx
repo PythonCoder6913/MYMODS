@@ -297,7 +297,7 @@ function VersionPreview({ state, events = [] }) {
 								<div className="history-deleted-entity-title">{name}</div>
 								{entity.description && <p>{entity.description}</p>}
 								{event.entityType === "memory" && entity.content && <pre>{entity.content}</pre>}
-								<div className="history-deleted-location">Was in: {getEntityLocation(entity, state)}</div>
+								<div className="history-deleted-location">Was in: {getEntityLocation(entity, locationState)}</div>
 							</article>
 						);
 					})}
