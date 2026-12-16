@@ -2034,3 +2034,152 @@ h1 {
 .memory-content-actions > button {
 	flex: 0 0 auto;
 }
+
+
+/* Local Storage Provider overview */
+.storage-provider-status {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	padding: 7px 10px;
+	border: 1px solid var(--success-soft);
+	border-radius: 999px;
+	background: var(--success-soft);
+	color: var(--success);
+	font-size: 12px;
+	font-weight: 650;
+	white-space: nowrap;
+}
+
+.storage-provider-status-dot {
+	width: 7px;
+	height: 7px;
+	border-radius: 50%;
+	background: var(--success);
+	box-shadow: 0 0 0 3px color-mix(in srgb, var(--success) 15%, transparent);
+}
+
+.storage-overview-group {
+	margin-top: 22px;
+}
+
+.storage-overview-heading {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 14px;
+	margin-bottom: 16px;
+}
+
+.storage-overview-heading h2 {
+	margin: 0;
+}
+
+.storage-overview-heading p {
+	margin: 5px 0 0;
+	color: var(--muted);
+	font-size: 12px;
+}
+
+.storage-refresh-button {
+	padding: 7px 11px;
+	border: 1px solid var(--border);
+	border-radius: 7px;
+	background: var(--surface);
+	color: var(--text);
+	font: inherit;
+	font-size: 12px;
+	cursor: pointer;
+}
+
+.storage-refresh-button:hover:not(:disabled) {
+	border-color: var(--accent);
+	background: var(--surface-hover);
+}
+
+.storage-refresh-button:disabled {
+	cursor: progress;
+	opacity: 0.6;
+}
+
+.storage-metrics-grid {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: 12px;
+}
+
+.storage-metric-card {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	min-width: 0;
+	padding: 15px;
+	border: 1px solid var(--border);
+	border-radius: 9px;
+	background: var(--surface);
+}
+
+.storage-metric-label {
+	color: var(--muted);
+	font-size: 11px;
+	font-weight: 600;
+}
+
+.storage-metric-card strong {
+	overflow-wrap: anywhere;
+	color: var(--text);
+	font-size: 21px;
+	font-weight: 650;
+	font-variant-numeric: tabular-nums;
+}
+
+.storage-metric-card small {
+	color: var(--muted);
+	font-size: 11px;
+	line-height: 1.45;
+}
+
+.storage-information-note {
+	display: flex;
+	align-items: flex-start;
+	gap: 9px;
+	margin-top: 15px;
+	padding: 11px 12px;
+	border: 1px solid var(--border);
+	border-radius: 8px;
+	background: var(--surface-hover);
+	color: var(--muted);
+	font-size: 12px;
+	line-height: 1.5;
+}
+
+.storage-information-note svg {
+	flex: 0 0 auto;
+	margin-top: 1px;
+	color: var(--accent);
+}
+
+.storage-measured-at {
+	margin: 9px 0 0;
+	color: var(--muted);
+	font-size: 10px;
+	text-align: right;
+}
+
+.storage-information-message {
+	margin: 0;
+	color: var(--muted);
+	font-size: 12px;
+}
+
+@media (max-width: 760px) {
+	.storage-metrics-grid {
+		grid-template-columns: 1fr;
+	}
+}
+
+@media (max-width: 600px) {
+	.storage-overview-heading {
+		align-items: flex-start;
+	}
+}
