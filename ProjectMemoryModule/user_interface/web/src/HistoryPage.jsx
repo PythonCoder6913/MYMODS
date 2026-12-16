@@ -9,12 +9,14 @@ import {
 	Eye,
 	History,
 	RotateCcw,
+	Trash2,
 } from "lucide-react";
 import {
 	getCurrentGlobalVersion,
 	getGlobalHistory,
 	reconstructWorkspaceAtVersion,
 	restoreChangeSet,
+	deleteAllHistory,
 } from "./storage/versionRepository";
 import "./HistoryPage.css";
 
@@ -402,6 +404,10 @@ export default function HistoryPage() {
 	const [recoveryError, setRecoveryError] = useState("");
 	const [recoveryConflicts, setRecoveryConflicts] = useState([]);
 	const [recoveryMessage, setRecoveryMessage] = useState("");
+	const [showDeleteHistory, setShowDeleteHistory] = useState(false);
+	const [deletePhrase, setDeletePhrase] = useState("");
+	const [deleteHistoryLoading, setDeleteHistoryLoading] = useState(false);
+	const [deleteHistoryError, setDeleteHistoryError] = useState("");
 
 	useEffect(() => {
 		let active = true;
@@ -453,6 +459,30 @@ export default function HistoryPage() {
 		() => history.filter((changeSet) => matchesFilter(changeSet, filter)),
 		[history, filter]
 	);
+
+	async function handleDeleteAllHistory() {
+		if (deletePhrase !== "I want to delete history" || deleteHistoryLoading) return;
+		setDeleteHistoryLoading(true);
+		setDeleteHistoryError("");
+		try {
+			await deleteAllHistory();
+			setHistory([]);
+			setCurrentVersion(1);
+			setSelectedChangeSet(null);
+			setVersionState(null);
+			setFilter("all");
+			setShowDeleteHistory(false);
+			setDeletePhrase("");
+			setRecoveryMessage("");
+			setRecoveryError("");
+			setRecoveryConflicts([]);
+		} catch (deleteError) {
+			console.error("Failed to delete all history:", deleteError);
+			setDeleteHistoryError(deleteError.message || "Could not delete history.");
+		} finally {
+			setDeleteHistoryLoading(false);
+		}
+	}
 
 	function openChangeSet(changeSet) {
 		setSelectedChangeSet(changeSet);
@@ -650,6 +680,32 @@ export default function HistoryPage() {
 							})}
 						</div>
 					)}
+					<section className="history-danger-zone">
+						<div className="history-danger-zone-copy">
+							<strong><Trash2 size={15} /> Danger Zone</strong>
+							<p>Permanently delete all Change Sets, Change Events and historical snapshots. Your current Projects, Folders and Memories will remain untouched.</p>
+						</div>
+						<button type="button" className="history-delete-all-button" onClick={() => { setDeletePhrase(""); setDeleteHistoryError(""); setShowDeleteHistory(true); }}>
+							<Trash2 size={15} /> Delete All History
+						</button>
+					</section>
+					{showDeleteHistory && (
+						<div className="history-modal-backdrop" role="presentation">
+							<section className="history-delete-modal" role="dialog" aria-modal="true" aria-labelledby="history-delete-title">
+								<div className="history-delete-modal-heading"><Trash2 size={18} /><strong id="history-delete-title">Delete all history?</strong></div>
+								<p>This permanently deletes all historical Change Sets, Change Events and snapshots. Current Projects, Folders and Memories will not be changed. A fresh Version #1 baseline will be created.</p>
+								<label htmlFor="history-delete-confirmation">Type this exact sentence to confirm:</label>
+								<code>I want to delete history</code>
+								<input id="history-delete-confirmation" type="text" value={deletePhrase} onChange={(event) => setDeletePhrase(event.target.value)} placeholder="Type confirmation phrase..." autoComplete="off" />
+								{deleteHistoryError && <div className="history-delete-error" role="alert">{deleteHistoryError}</div>}
+								<div className="history-delete-modal-actions">
+									<button type="button" onClick={() => { if (!deleteHistoryLoading) setShowDeleteHistory(false); }} disabled={deleteHistoryLoading}>Cancel</button>
+									<button type="button" onClick={handleDeleteAllHistory} disabled={deletePhrase !== "I want to delete history" || deleteHistoryLoading}>{deleteHistoryLoading ? "Deleting..." : "Delete All History"}</button>
+								</div>
+							</section>
+						</div>
+					)}
+
 				</>
 			)}
 		</div>
