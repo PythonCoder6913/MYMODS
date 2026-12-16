@@ -388,7 +388,7 @@ function MemoryVersionCard({ memory, state, created }) {
 	);
 }
 
-export default function HistoryPage() {
+export default function HistoryPage({ onWorkspaceRestored }) {
 	const [history, setHistory] = useState([]);
 	const [currentVersion, setCurrentVersion] = useState(0);
 	const [filter, setFilter] = useState("all");
@@ -491,6 +491,9 @@ export default function HistoryPage() {
 			const result = selectedChangeSet.isBaseline
 				? await restoreWorkspaceVersion(version)
 				: await restoreChangeSet(selectedChangeSet.id);
+			if (typeof onWorkspaceRestored === "function") {
+				await onWorkspaceRestored();
+			}
 			if (result.alreadyRestored || !result.changeSet) {
 				setRecoveryMessage("The workspace already matches this version. No new Change Set was needed.");
 			} else {
