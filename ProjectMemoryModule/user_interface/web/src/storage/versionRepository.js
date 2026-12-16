@@ -833,3 +833,258 @@ export async function getWorkspaceSnapshots() {
 		throw error;
 	}
 }
+
+function areRecordsEqual(left, right) {
+	if (left === right) return true;
+	if (left === null || right === null || typeof left !== "object" || typeof right !== "object") {
+		return false;
+	}
+	if (Array.isArray(left) !== Array.isArray(right)) return false;
+	if (Array.isArray(left)) {
+		return left.length === right.length &&
+			left.every((value, index) => areRecordsEqual(value, right[index]));
+	}
+	const leftKeys = Object.keys(left).sort();
+	const rightKeys = Object.keys(right).sort();
+	return leftKeys.length === rightKeys.length &&
+		leftKeys.every((key, index) =>
+			key === rightKeys[index] && areRecordsEqual(left[key], right[key])
+		);
+}
+
+function validateWorkspaceRelationships(state) {
+	const projectIds = new Set(state.projects.map((item) => item.id));
+	const folderById = new Map(state.folders.map((item) => [item.id, item]));
+
+	for (const folder of state.folders) {
+		if (!projectIds.has(folder.projectId)) {
+			return `Folder "${folder.name || folder.id}" would have no existing Project.`;
+		}
+	}
+
+	for (const memory of state.memories) {
+		if (!projectIds.has(memory.projectId)) {
+			return `Memory "${memory.title || memory.id}" would have no existing Project.`;
+		}
+		if (memory.folderId) {
+			const folder = folderById.get(memory.folderId);
+			if (!folder || folder.projectId !== memory.projectId) {
+				return `Memory "${memory.title || memory.id}" would point to a missing or unrelated Folder.`;
+			}
+		}
+	}
+
+	return "";
+}
+
+/**
+ * Reverts exactly one Change Set using Git-Revert semantics.
+ *
+ * Every affected entity must still match the Change Set's recorded
+ * after-state. Any later modification or dependent data that would be
+ * orphaned causes the whole transaction to abort without changing data.
+ * A successful revert is appended as a brand-new Change Set.
+ */
+export async function revertChangeSet(changeSetId) {
+	if (!changeSetId) {
+		throw new Error("A Change Set ID is required.");
+	}
+
+	const database = await openMemoryDatabase();
+	const transaction = database.transaction(
+		[...HISTORY_TRANSACTION_STORES, STORES.DELETED_PROJECTS],
+		"readwrite"
+	);
+	const completed = transactionToPromise(transaction);
+
+	try {
+		const changeSetStore = transaction.objectStore(STORES.CHANGE_SETS);
+		const eventStore = transaction.objectStore(STORES.CHANGE_EVENTS);
+		const projectStore = transaction.objectStore(STORES.PROJECTS);
+		const folderStore = transaction.objectStore(STORES.FOLDERS);
+		const memoryStore = transaction.objectStore(STORES.MEMORIES);
+		const deletedProjectStore = transaction.objectStore(STORES.DELETED_PROJECTS);
+
+		const [changeSet, events, projects, folders, memories, deletedProjects] =
+			await Promise.all([
+				requestToPromise(changeSetStore.get(changeSetId)),
+				requestToPromise(eventStore.index("changeSetId").getAll(changeSetId)),
+				requestToPromise(projectStore.getAll()),
+				requestToPromise(folderStore.getAll()),
+				requestToPromise(memoryStore.getAll()),
+				requestToPromise(deletedProjectStore.getAll()),
+			]);
+
+		if (!changeSet) {
+			throw new Error("The selected Change Set no longer exists.");
+		}
+		if (!events.length || events.length !== changeSet.eventCount) {
+			throw new Error("This Change Set has incomplete event data and cannot be safely reverted.");
+		}
+
+		const collectionByEntityType = {
+			project: "projects",
+			folder: "folders",
+			memory: "memories",
+		};
+		const storesByEntityType = {
+			project: projectStore,
+			folder: folderStore,
+			memory: memoryStore,
+		};
+		const workingState = {
+			projects: cloneData(projects),
+			folders: cloneData(folders),
+			memories: cloneData(memories),
+		};
+		const conflicts = [];
+		const reversedEvents = [];
+
+		const reverseOrderedEvents = [...events].sort(
+			(a, b) => (b.sequence || 0) - (a.sequence || 0)
+		);
+
+		for (const event of reverseOrderedEvents) {
+			const collectionName = collectionByEntityType[event.entityType];
+			if (!collectionName || !Array.isArray(workingState[collectionName])) {
+				conflicts.push({
+					entityType: event.entityType,
+					entityId: event.entityId,
+					name: event.before?.title || event.before?.name || event.entityId,
+					reason: "Unsupported entity type.",
+				});
+				continue;
+			}
+
+			const collection = workingState[collectionName];
+			const currentIndex = collection.findIndex((item) => item.id === event.entityId);
+			const current = currentIndex === -1 ? null : collection[currentIndex];
+			const expected = event.after ?? null;
+			const desired = event.before ?? null;
+
+			if (!areRecordsEqual(current, expected)) {
+				conflicts.push({
+					entityType: event.entityType,
+					entityId: event.entityId,
+					name: current?.title || current?.name || event.before?.title || event.before?.name || event.entityId,
+					reason: expected === null
+						? "The item now exists, although this Change Set recorded it as deleted."
+						: current === null
+							? "The item no longer exists in its expected state."
+							: "The item has changed since this Change Set was created.",
+				});
+				continue;
+			}
+
+			if (desired !== null && desired.id !== event.entityId) {
+				conflicts.push({
+					entityType: event.entityType,
+					entityId: event.entityId,
+					name: event.entityId,
+					reason: "The recorded before-state has an inconsistent ID.",
+				});
+				continue;
+			}
+
+			if (currentIndex !== -1) {
+				collection.splice(currentIndex, 1);
+			}
+			if (desired !== null) {
+				collection.push(cloneData(desired));
+			}
+
+			const action = desired === null
+				? "deleted"
+				: current === null
+					? "created"
+					: event.entityType === "memory" &&
+						(current.folderId || "") !== (desired.folderId || "")
+						? "moved"
+						: "updated";
+
+			const projectId =
+				desired?.projectId || current?.projectId || event.projectId || null;
+
+			reversedEvents.push(createChangeEvent({
+				entityType: event.entityType,
+				entityId: event.entityId,
+				action,
+				projectId,
+				before: current,
+				after: desired,
+				relatedEntities: event.relatedEntities || [],
+			}));
+		}
+
+		if (conflicts.length > 0) {
+			const error = new Error(
+				"Recovery stopped because one or more affected items have changed."
+			);
+			error.name = "RecoveryConflictError";
+			error.conflicts = conflicts;
+			throw error;
+		}
+
+		const relationshipError = validateWorkspaceRelationships(workingState);
+		if (relationshipError) {
+			const error = new Error(
+				"Recovery would break the Project / Folder / Memory structure."
+			);
+			error.name = "RecoveryConflictError";
+			error.conflicts = [{
+				entityType: "workspace",
+				entityId: "workspace",
+				name: "Workspace structure",
+				reason: relationshipError,
+			}];
+			throw error;
+		}
+
+		// All checks passed. Apply the complete reverse operation atomically.
+		for (const event of reverseOrderedEvents) {
+			const collectionName = collectionByEntityType[event.entityType];
+			const store = storesByEntityType[event.entityType];
+			const desired = event.before ?? null;
+
+			if (desired === null) {
+				await requestToPromise(store.delete(event.entityId));
+			} else {
+				await requestToPromise(store.put(cloneData(desired)));
+			}
+		}
+
+		// A deleted Project's archive is no longer needed after its deletion is reverted.
+		const matchingArchives = deletedProjects.filter(
+			(item) => item.deletionChangeSetId === changeSetId
+		);
+		for (const archive of matchingArchives) {
+			await requestToPromise(deletedProjectStore.delete(archive.projectId));
+		}
+
+		const revertedChangeSet = await appendChangeSet(
+			transaction,
+			reversedEvents.reverse(),
+			{
+				description: `Reverted Change Set #${changeSet.globalVersion ?? changeSet.versionNumber}`,
+				reason: "revert",
+			}
+		);
+
+		await completed;
+
+		return {
+			originalChangeSetId: changeSetId,
+			changeSet: revertedChangeSet,
+			revertedEventCount: reversedEvents.length,
+		};
+	} catch (error) {
+		try {
+			transaction.abort();
+		} catch {
+			// Transaction may already be inactive.
+		}
+		await completed.catch(() => {});
+		throw error;
+	}
+}
+
