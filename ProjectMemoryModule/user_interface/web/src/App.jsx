@@ -26,7 +26,9 @@ import {
 import "./App.css";
 import { projectRepository } from "./storage/projectRepository";
 import { getLocalStorageOverview } from "./storage/storageProvider";
-import { googleDriveProvider } from "./storage/googleDriveProvider";
+import { getStorageProvider } from "./storage/storageProviderManager";
+
+const googleDriveProvider = getStorageProvider("google-drive");
 import {
 	initializeGlobalHistory,
 	getGlobalHistory,
