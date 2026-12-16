@@ -15,6 +15,12 @@ import {
 	LayoutDashboard,
 	Settings,
 	Workflow,
+	UserRound,
+	Info,
+	HardDrive,
+	Sun,
+	Moon,
+	Monitor,
 	Pencil,
 	Trash2,
 	X,
@@ -26,11 +32,39 @@ import {
 	getGlobalHistory,
 	getRecentActivityRange,
 	setRecentActivityRange,
+	getCheckpointInterval,
+	setCheckpointInterval,
 } from "./storage/versionRepository";
 
 function App() {
 	const [page, setPage] = useState("Dashboard");
 	const [settingsScope, setSettingsScope] = useState("Global");
+	const [settingsSection, setSettingsSection] = useState("General");
+	const [theme, setTheme] = useState(() => {
+		const savedTheme = window.localStorage.getItem("pmm-theme");
+		return ["light", "dark", "system"].includes(savedTheme)
+			? savedTheme
+			: "system";
+	});
+
+	useEffect(() => {
+		const applyTheme = () => {
+			const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+			const activeTheme = theme === "system"
+				? (prefersDark ? "dark" : "light")
+				: theme;
+			document.documentElement.dataset.theme = activeTheme;
+		};
+
+		applyTheme();
+		window.localStorage.setItem("pmm-theme", theme);
+
+		if (theme !== "system") return undefined;
+
+		const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
+		mediaQuery.addEventListener("change", applyTheme);
+		return () => mediaQuery.removeEventListener("change", applyTheme);
+	}, [theme]);
 	const [selectedProject, setSelectedProject] = useState("");
 	const [projects, setProjects] = useState([]);
 	const [totalMemories, setTotalMemories] = useState(0);
@@ -309,6 +343,10 @@ function App() {
 					<SettingsPage
 						scope={settingsScope}
 						setScope={setSettingsScope}
+						section={settingsSection}
+						setSection={setSettingsSection}
+						theme={theme}
+						setTheme={setTheme}
 						selectedProject={selectedProject}
 						setSelectedProject={setSelectedProject}
 						currentProject={currentProject}
@@ -646,184 +684,268 @@ function PlaceholderPage({ title, description }) {
 function SettingsPage({
 	scope,
 	setScope,
+	section,
+	setSection,
+	theme,
+	setTheme,
 	selectedProject,
 	setSelectedProject,
 	currentProject,
 	projects,
 }) {
 	const [recentActivityRange, setRecentActivityRangeState] = useState("7d");
-	const [rangeSaving, setRangeSaving] = useState(false);
-	const [rangeError, setRangeError] = useState("");
+	const [checkpointInterval, setCheckpointIntervalState] = useState(10);
+	const [settingsSaving, setSettingsSaving] = useState(false);
+	const [settingsError, setSettingsError] = useState("");
 
 	useEffect(() => {
 		let active = true;
-		getRecentActivityRange()
-			.then((value) => {
-				if (active) setRecentActivityRangeState(value);
+
+		Promise.all([
+			getRecentActivityRange(),
+			getCheckpointInterval(),
+		])
+			.then(([range, interval]) => {
+				if (!active) return;
+				setRecentActivityRangeState(range);
+				setCheckpointIntervalState(interval);
 			})
 			.catch((error) => {
-				console.error("Failed to load Recent Activity setting:", error);
-				if (active) setRangeError("Could not load this setting.");
+				console.error("Failed to load global settings:", error);
+				if (active) setSettingsError("Could not load one or more settings.");
 			});
+
 		return () => {
 			active = false;
 		};
 	}, []);
 
-	async function updateRecentActivityRange(value) {
-		setRecentActivityRangeState(value);
-		setRangeSaving(true);
-		setRangeError("");
+	async function updateSetting(save, value, updateState) {
+		updateState(value);
+		setSettingsSaving(true);
+		setSettingsError("");
+
 		try {
-			await setRecentActivityRange(value);
+			await save(value);
 		} catch (error) {
-			console.error("Failed to save Recent Activity setting:", error);
-			setRangeError("Could not save this setting.");
+			console.error("Failed to save setting:", error);
+			setSettingsError("Could not save this setting.");
 		} finally {
-			setRangeSaving(false);
+			setSettingsSaving(false);
 		}
 	}
+
+	const sections = [
+		{ id: "Account", label: "Account", Icon: UserRound },
+		{ id: "Info", label: "Info", Icon: Info },
+		{ id: "General", label: "General", Icon: Settings },
+		{ id: "Storage", label: "Storage", Icon: HardDrive },
+	];
 
 	return (
 		<div className="settings-layout">
 			<aside className="settings-sidebar">
 				<p className="settings-label">SETTINGS</p>
-
-				<button
-					className={`settings-nav-item ${
-						scope === "Global" ? "selected" : ""
-					}`}
-					onClick={() => setScope("Global")}
-				>
-					<Settings aria-hidden="true" /> Global Settings
-				</button>
-
-				<div className="settings-divider" />
-
-				<p className="settings-label">PROJECT SETTINGS</p>
-
-				<select
-					className="project-select"
-					value={selectedProject}
-					onChange={(event) => setSelectedProject(event.target.value)}
-				>
-					{projects.map((project) => (
-						<option key={project.id} value={project.id}>
-							{project.name}
-						</option>
-					))}
-				</select>
-
-				<button
-					className={`settings-nav-item ${
-						scope === "Project" ? "selected" : ""
-					}`}
-					onClick={() => setScope("Project")}
-				>
-					<FolderCog aria-hidden="true" /> Project Settings
-				</button>
+				{sections.map(({ id, label, Icon }) => (
+					<button
+						key={id}
+						className={`settings-nav-item ${section === id ? "selected" : ""}`}
+						onClick={() => setSection(id)}
+					>
+						<Icon aria-hidden="true" />
+						{label}
+					</button>
+				))}
 			</aside>
 
 			<section className="settings-content">
 				<p className="settings-label">
 					<Workflow aria-hidden="true" /> CONFIGURATION
 				</p>
-				<h1>{scope === "Global" ? "Global Settings" : "Project Settings"}</h1>
+				<h1>{section}</h1>
 
-				<p className="settings-description">
-					{scope === "Global"
-						? "Manage settings that apply across your entire PMM workspace."
-						: `Configure settings for ${
-							currentProject?.name || "your project"
-						}.`}
-				</p>
+				{section === "General" && (
+					<>
+						<p className="settings-description">
+							Manage appearance and behavior preferences for PMM.
+						</p>
 
-				<div className="settings-group">
-					<h2>General</h2>
-
-					<div className="setting-row">
-						<div>
-							<strong>
-								{scope === "Global" ? "Workspace name" : "Project name"}
-							</strong>
-							<p>
-								{scope === "Global"
-									? "The name of your PMM workspace."
-									: "The name used to identify this project."}
-							</p>
-						</div>
-
-						<input
-							className="settings-input"
-							defaultValue={
-								scope === "Global"
-									? "My Workspace"
-									: currentProject?.name
-							}
-						/>
-					</div>
-
-					<div className="setting-row">
-						<div>
-							<strong>Memory format</strong>
-							<p>Choose how memory data is organized.</p>
-						</div>
-
-						<select
-							className="settings-input"
-							defaultValue="json-markdown"
-						>
-							<option value="json-markdown">JSON + Markdown</option>
-							<option value="json">JSON</option>
-							<option value="markdown">Markdown</option>
-						</select>
-					</div>
-				</div>
-
-				{scope === "Global" && (
-					<div className="settings-group">
-						<h2>History</h2>
-						<div className="setting-row">
-							<div>
-								<strong>Recent Activity period</strong>
-								<p>Choose how far back the Dashboard activity summary looks.</p>
+						<div className="settings-group">
+							<h2>Appearance</h2>
+							<div className="setting-row">
+								<div>
+									<strong>Theme</strong>
+									<p>Choose light, dark, or follow your device setting.</p>
+								</div>
+								<select
+									className="settings-input"
+									value={theme}
+									onChange={(event) => setTheme(event.target.value)}
+								>
+									<option value="system">System default</option>
+									<option value="light">Light</option>
+									<option value="dark">Dark</option>
+								</select>
 							</div>
-							<select
-								className="settings-input"
-								value={recentActivityRange}
-								disabled={rangeSaving}
-								onChange={(event) => updateRecentActivityRange(event.target.value)}
-							>
-								<option value="24h">Last 24 hours</option>
-								<option value="7d">Last 7 days (default)</option>
-								<option value="30d">Last 30 days</option>
-								<option value="90d">Last 90 days</option>
-								<option value="all">All time</option>
-							</select>
 						</div>
-						{rangeError && <p className="settings-error">{rangeError}</p>}
-					</div>
+
+						<div className="settings-group">
+							<h2>History</h2>
+							<div className="setting-row">
+								<div>
+									<strong>Recent Activity period</strong>
+									<p>Choose how far back the Dashboard activity summary looks.</p>
+								</div>
+								<select
+									className="settings-input"
+									value={recentActivityRange}
+									disabled={settingsSaving}
+									onChange={(event) =>
+										updateSetting(
+											setRecentActivityRange,
+											event.target.value,
+											setRecentActivityRangeState
+										)
+									}
+								>
+									<option value="24h">Last 24 hours</option>
+									<option value="7d">Last 7 days (default)</option>
+									<option value="30d">Last 30 days</option>
+									<option value="90d">Last 90 days</option>
+									<option value="all">All time</option>
+								</select>
+							</div>
+							<div className="setting-row">
+								<div>
+									<strong>Checkpoint interval</strong>
+									<p>Create a full workspace checkpoint after this many global versions.</p>
+								</div>
+								<select
+									className="settings-input"
+									value={String(checkpointInterval)}
+									disabled={settingsSaving}
+									onChange={(event) =>
+										updateSetting(
+											setCheckpointInterval,
+											Number(event.target.value),
+											setCheckpointIntervalState
+										)
+									}
+								>
+									<option value="5">Every 5 versions</option>
+									<option value="10">Every 10 versions (default)</option>
+									<option value="20">Every 20 versions</option>
+									<option value="50">Every 50 versions</option>
+								</select>
+							</div>
+						</div>
+
+						<div className="settings-group">
+							<h2>Project Settings</h2>
+							<div className="setting-row">
+								<div>
+									<strong>Project</strong>
+									<p>Select a project to manage its name and details.</p>
+								</div>
+								<select
+									className="settings-input"
+									value={selectedProject}
+									onChange={(event) => {
+										setSelectedProject(event.target.value);
+										setScope("Project");
+									}}
+								>
+									{projects.map((project) => (
+										<option key={project.id} value={project.id}>
+											{project.name}
+										</option>
+									))}
+								</select>
+							</div>
+							{scope === "Project" && currentProject && (
+								<div className="setting-row">
+									<div>
+										<strong>Project name</strong>
+										<p>The name used to identify this project.</p>
+									</div>
+									<span className="settings-value">{currentProject.name}</span>
+								</div>
+							)}
+						</div>
+					</>
 				)}
 
-
-
-				<div className="settings-group">
-					<h2>Storage</h2>
-
-					<div className="setting-row">
-						<div>
-							<strong>Storage provider</strong>
-							<p>Choose where memory data is stored.</p>
+				{section === "Account" && (
+					<>
+						<p className="settings-description">
+							Your PMM account will use the shared MYMODS account system.
+						</p>
+						<div className="settings-empty-state">
+							<UserRound size={24} />
+							<strong>Account integration is planned</strong>
+							<span>Account sign-in and profile management will be added with MYMODS.</span>
 						</div>
-						<span className="coming-soon">Not configured</span>
-					</div>
-				</div>
+					</>
+				)}
 
+				{section === "Info" && (
+					<>
+						<p className="settings-description">
+							Information about Project Memory Module.
+						</p>
+						<div className="settings-group">
+							<h2>Application</h2>
+							<div className="setting-row">
+								<div>
+									<strong>Project Memory Module</strong>
+									<p>Application version</p>
+								</div>
+								<span className="settings-value">v0.1</span>
+							</div>
+							<div className="setting-row">
+								<div>
+									<strong>Source code</strong>
+									<p>PMM repository on GitHub.</p>
+								</div>
+								<a
+									className="settings-link"
+									href="https://github.com/PythonCoder6913/MYMODS"
+									target="_blank"
+									rel="noreferrer"
+								>
+									Open GitHub <ArrowRight size={14} />
+								</a>
+							</div>
+						</div>
+					</>
+				)}
+
+				{section === "Storage" && (
+					<>
+						<p className="settings-description">
+							Choose a storage provider and manage the space used by PMM.
+						</p>
+						<div className="settings-group">
+							<h2>Storage Provider</h2>
+							<div className="setting-row">
+								<div>
+									<strong>Current provider</strong>
+									<p>PMM uses local browser storage by default.</p>
+								</div>
+								<span className="settings-value">Local · Default</span>
+							</div>
+						</div>
+						<div className="settings-empty-state">
+							<HardDrive size={24} />
+							<strong>Storage management is coming next</strong>
+							<span>Provider selection, usage overview, and Manage Storage will be added here.</span>
+						</div>
+					</>
+				)}
+
+				{settingsError && <p className="settings-error">{settingsError}</p>}
 				<div className="settings-footer">
-					<span>Recent Activity settings are saved automatically. Other changes are preview-only.</span>
-					<button className="save-button" disabled>
-						Save changes
-					</button>
+					<span>Settings are saved automatically.</span>
 				</div>
 			</section>
 		</div>
