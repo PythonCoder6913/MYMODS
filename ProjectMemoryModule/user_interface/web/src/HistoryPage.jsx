@@ -218,7 +218,7 @@ function ChangeDiff({ event }) {
 	);
 }
 
-function getEntityLocation(entity, state) {
+function getEntityLocation(entity, locationState) {
 	if (!entity) return "Unknown location";
 	const projects = state.projects || [];
 	const folders = state.folders || [];
@@ -238,6 +238,11 @@ function VersionPreview({ state, events = [] }) {
 	const memories = state.memories || [];
 	const createdIds = new Set(events.filter((event) => event.action === "created").map((event) => `${event.entityType}:${event.entityId}`));
 	const deletedEvents = events.filter((event) => event.action === "deleted" && event.before);
+	const locationState = {
+		...state,
+		projects: [...projects, ...deletedEvents.filter((event) => event.entityType === "project").map((event) => event.before)],
+		folders: [...folders, ...deletedEvents.filter((event) => event.entityType === "folder").map((event) => event.before)],
+	};
 	const statusClass = (type, id) => createdIds.has(`${type}:${id}`) ? " is-created" : "";
 
 	return (
