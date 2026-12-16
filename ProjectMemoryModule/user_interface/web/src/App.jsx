@@ -3,7 +3,6 @@ import MemoryPage from "./MemoryPage";
 import HistoryPage from "./HistoryPage";
 import { useEffect, useState } from "react";
 import {
-	Activity,
 	ArrowRight,
 	Brain,
 	Plus,
@@ -772,28 +771,32 @@ function SettingsPage({
 					</div>
 				</div>
 
-				<div className="settings-group">
-					<h2>History</h2>
-					<div className="setting-row">
-						<div>
-							<strong>Recent Activity period</strong>
-							<p>Choose how far back the Dashboard activity summary looks.</p>
+				{scope === "Global" && (
+					<div className="settings-group">
+						<h2>History</h2>
+						<div className="setting-row">
+							<div>
+								<strong>Recent Activity period</strong>
+								<p>Choose how far back the Dashboard activity summary looks.</p>
+							</div>
+							<select
+								className="settings-input"
+								value={recentActivityRange}
+								disabled={rangeSaving}
+								onChange={(event) => updateRecentActivityRange(event.target.value)}
+							>
+								<option value="24h">Last 24 hours</option>
+								<option value="7d">Last 7 days (default)</option>
+								<option value="30d">Last 30 days</option>
+								<option value="90d">Last 90 days</option>
+								<option value="all">All time</option>
+							</select>
 						</div>
-						<select
-							className="settings-input"
-							value={recentActivityRange}
-							disabled={rangeSaving}
-							onChange={(event) => updateRecentActivityRange(event.target.value)}
-						>
-							<option value="24h">Last 24 hours</option>
-							<option value="7d">Last 7 days (default)</option>
-							<option value="30d">Last 30 days</option>
-							<option value="90d">Last 90 days</option>
-							<option value="all">All time</option>
-						</select>
+						{rangeError && <p className="settings-error">{rangeError}</p>}
 					</div>
-					{rangeError && <p className="settings-error">{rangeError}</p>}
-				</div>
+				)}
+
+
 
 				<div className="settings-group">
 					<h2>Storage</h2>
@@ -808,7 +811,7 @@ function SettingsPage({
 				</div>
 
 				<div className="settings-footer">
-					<span>Changes are currently preview-only.</span>
+					<span>Recent Activity settings are saved automatically. Other changes are preview-only.</span>
 					<button className="save-button" disabled>
 						Save changes
 					</button>
