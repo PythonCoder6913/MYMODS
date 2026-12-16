@@ -14,7 +14,7 @@ import {
 	getCurrentGlobalVersion,
 	getGlobalHistory,
 	reconstructWorkspaceAtVersion,
-	revertChangeSet,
+	restoreChangeSet,
 } from "./storage/versionRepository";
 import "./HistoryPage.css";
 
@@ -470,12 +470,12 @@ export default function HistoryPage() {
 		setRecoveryMessage("");
 	}
 
-	async function handleRecoverChangeSet() {
+	async function handleRestoreChangeSet() {
 		if (!selectedChangeSet || recoveryLoading) return;
 
 		const version = selectedChangeSet.globalVersion ?? selectedChangeSet.versionNumber;
 		const confirmed = window.confirm(
-			`Revert Change Set #${version}? Only the changes recorded in this Change Set will be reversed. Later unrelated changes will be preserved, and a new Change Set will be created.`
+			`Restore the workspace items affected by Change Set #${version} to the state immediately after that version? Unrelated items will remain unchanged, and a new Change Set will be created.`
 		);
 		if (!confirmed) return;
 
@@ -485,9 +485,9 @@ export default function HistoryPage() {
 		setRecoveryMessage("");
 
 		try {
-			const result = await revertChangeSet(selectedChangeSet.id);
+			const result = await restoreChangeSet(selectedChangeSet.id);
 			setRecoveryMessage(
-				`Successfully reverted Change Set #${version}. The recovery was saved as new Change Set #${result.changeSet.globalVersion}.`
+				`Successfully restored the affected items to Change Set #${version}. The restore was saved as new Change Set #${result.changeSet.globalVersion}.`
 			);
 
 			try {
@@ -501,8 +501,8 @@ export default function HistoryPage() {
 				console.error("Recovery succeeded, but History refresh failed:", refreshError);
 			}
 		} catch (recoverError) {
-			console.error("Failed to recover Change Set:", recoverError);
-			setRecoveryError(recoverError.message || "Could not recover this Change Set.");
+			console.error("Failed to restore Change Set:", recoverError);
+			setRecoveryError(recoverError.message || "Could not restore this Change Set.");
 			setRecoveryConflicts(Array.isArray(recoverError.conflicts) ? recoverError.conflicts : []);
 		} finally {
 			setRecoveryLoading(false);
@@ -570,9 +570,9 @@ export default function HistoryPage() {
 					)}
 
 					<div className="history-recover-area">
-						<div><strong>Recover this Change Set</strong><span>Only this Change Set will be reversed. Later unrelated changes are preserved, and recovery is recorded as a new Change Set.</span></div>
-						<button type="button" className="history-recover-button" onClick={handleRecoverChangeSet} disabled={recoveryLoading}>
-							<RotateCcw size={15} /> {recoveryLoading ? "Recovering..." : "Recover as new change"}
+						<div><strong>Recover this Change Set</strong><span>Affected items are restored to the state immediately after this version. Unrelated items are preserved, and the restore is recorded as a new Change Set.</span></div>
+						<button type="button" className="history-recover-button" onClick={handleRestoreChangeSet} disabled={recoveryLoading}>
+							<RotateCcw size={15} /> {recoveryLoading ? "Restoring..." : "Restore this version"}
 						</button>
 					</div>
 					{recoveryMessage && (
