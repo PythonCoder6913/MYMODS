@@ -260,6 +260,38 @@ async function uploadWorkspaceFile(accessToken, fileId, bundle) {
 	return uploadResponse.json();
 }
 
+async function downloadWorkspaceFile(accessToken, fileId) {
+	if (!accessToken) {
+		throw new Error("A Google Drive access token is required.");
+	}
+	if (!fileId) {
+		throw new Error("No Google Drive workspace file is linked to this connection.");
+	}
+
+	const response = await fetch(
+		`${GOOGLE_DRIVE_API}/files/${encodeURIComponent(fileId)}?alt=media`,
+		{
+			headers: { Authorization: `Bearer ${accessToken}` },
+		}
+	);
+
+	if (!response.ok) {
+		throw new Error(`Could not download the Google Drive workspace (HTTP ${response.status}).`);
+	}
+
+	const bundle = await response.json();
+	if (
+		bundle?.format !== "project-memory-module-workspace" ||
+		bundle?.formatVersion !== 1 ||
+		!bundle?.stores ||
+		typeof bundle.stores !== "object"
+	) {
+		throw new Error("The Google Drive file is not a supported PMM Workspace bundle.");
+	}
+
+	return bundle;
+}
+
 export function getGoogleDriveConnection() {
 	const metadata = readConnectionMetadata();
 	if (!metadata?.folderId || !metadata?.fileId) return null;
@@ -337,11 +369,21 @@ export function disconnectGoogleDrive() {
 
 export const googleDriveProvider = {
 	id: "google-drive",
-	isConfigured: isGoogleDriveConfigured,
+	type: "cloud",
 	name: "Google Drive",
+	isConfigured: isGoogleDriveConfigured,
 	loadAuthorizationLibrary: loadGoogleIdentityServices,
 	requestAccessToken: requestGoogleDriveAccessToken,
 	getConnection: getGoogleDriveConnection,
+	getStatus: getGoogleDriveConnection,
+	connect: requestGoogleDriveAccessToken,
+	upload: uploadInitialWorkspaceToGoogleDrive,
 	uploadInitialWorkspace: uploadInitialWorkspaceToGoogleDrive,
+	download: downloadWorkspaceFile,
+	sync: async () => {
+		throw new Error(
+			"Two-way Google Drive synchronization is not implemented yet."
+		);
+	},
 	disconnect: disconnectGoogleDrive,
 };
