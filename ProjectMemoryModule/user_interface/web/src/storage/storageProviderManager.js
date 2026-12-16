@@ -51,3 +51,53 @@ export function getStorageProviderStatuses() {
 		connection: provider.getConnection?.() || null,
 	}));
 }
+
+const REQUIRED_PROVIDER_METHODS = [
+	"connect",
+	"upload",
+	"download",
+	"sync",
+	"getStatus",
+	"disconnect",
+];
+
+function unsupportedCapability(provider, capability) {
+	return async () => {
+		throw new Error(
+			`${provider.name} does not support "${capability}" yet.`
+		);
+	};
+}
+
+/**
+ * Returns a stable provider contract. Missing capabilities fail explicitly
+ * instead of silently pretending that an operation succeeded.
+ */
+export function getStorageProviderContract(providerId) {
+	const provider = getStorageProvider(providerId);
+	if (!provider) return null;
+
+	const contract = {
+		id: provider.id,
+		name: provider.name,
+		type: provider.type || "cloud",
+		isConfigured: provider.isConfigured || (() => true),
+		connect: provider.connect || unsupportedCapability(provider, "connect"),
+		upload: provider.upload || unsupportedCapability(provider, "upload"),
+		download: provider.download || unsupportedCapability(provider, "download"),
+		sync: provider.sync || unsupportedCapability(provider, "sync"),
+		getStatus: provider.getStatus || provider.getConnection || (() => null),
+		disconnect: provider.disconnect || unsupportedCapability(provider, "disconnect"),
+	};
+
+	const missing = REQUIRED_PROVIDER_METHODS.filter(
+		(method) => typeof contract[method] !== "function"
+	);
+	if (missing.length) {
+		throw new Error(
+			`Storage provider "${provider.id}" is missing: ${missing.join(", ")}.`
+		);
+	}
+
+	return contract;
+}
