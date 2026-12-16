@@ -486,9 +486,13 @@ export default function HistoryPage() {
 
 		try {
 			const result = await restoreChangeSet(selectedChangeSet.id);
-			setRecoveryMessage(
-				`Successfully restored the affected items to Change Set #${version}. The restore was saved as new Change Set #${result.changeSet.globalVersion}.`
-			);
+			if (result.alreadyRestored || !result.changeSet) {
+				setRecoveryMessage("The affected items already match this version. No new Change Set was needed.");
+			} else {
+				setRecoveryMessage(
+					`Successfully restored the affected items to Change Set #${version}. The restore was saved as new Change Set #${result.changeSet.globalVersion}.`
+				);
+			}
 
 			try {
 				const [loadedHistory, latestVersion] = await Promise.all([
