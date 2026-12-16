@@ -431,16 +431,15 @@ h1 {
 }
 
 .settings-group {
-  border: 1px solid var(--border);
-  border-radius: 7px;
-  margin-bottom: 24px;
-  overflow: hidden;
+  margin-bottom: 34px;
 }
 
- .settings-group h2 {
-  background: var(--surface-hover);
-  padding: 14px 18px;
+.settings-group h2 {
+  margin: 0 0 4px;
+  padding: 0 0 13px;
   border-bottom: 1px solid var(--border);
+  background: transparent;
+  color: var(--text);
   font-size: 14px;
 }
 
@@ -449,7 +448,7 @@ h1 {
   align-items: center;
   justify-content: space-between;
   gap: 20px;
-  padding: 18px;
+  padding: 17px 0;
   border-bottom: 1px solid var(--border);
 }
 
@@ -485,9 +484,12 @@ h1 {
 
 .settings-footer {
   display: flex;
-  justify-content: space-between;
+  justify-content: flex-start;
   align-items: center;
   gap: 16px;
+  margin-top: 34px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
   color: var(--muted);
   font-size: 12px;
 }
