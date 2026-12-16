@@ -461,7 +461,11 @@ export async function getGlobalHistory() {
 	const database = await openMemoryDatabase();
 
 	const transaction = database.transaction(
-		[STORES.CHANGE_SETS, STORES.CHANGE_EVENTS],
+		[
+			STORES.CHANGE_SETS,
+			STORES.CHANGE_EVENTS,
+			STORES.ENTITY_SNAPSHOTS,
+		],
 		"readonly"
 	);
 
