@@ -1,5 +1,6 @@
 
 import MemoryPage from "./MemoryPage";
+import HistoryPage from "./HistoryPage";
 import { useEffect, useState } from "react";
 import {
 	Activity,
@@ -389,12 +390,7 @@ function App() {
 									/>
 								)}
 
-								{page === "History" && (
-									<PlaceholderPage
-										title="History"
-										description="Browse workspace activity and restore previous states from the global timeline."
-									/>
-								)}
+								{page === "History" && <HistoryPage />}
 
 								{page.startsWith("project:") && currentProject && (
 									<MemoryPage
