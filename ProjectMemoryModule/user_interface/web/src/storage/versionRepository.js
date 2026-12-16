@@ -617,6 +617,189 @@ export async function getNearestWorkspaceSnapshot(targetVersion) {
 }
 
 /**
+ * Reconstructs the complete workspace state at a specific global version.
+ *
+ * Starts from the nearest checkpoint at or before the requested version,
+ * then replays every Change Event in version/sequence order.
+ *
+ * This is read-only: it never modifies the active workspace or its history.
+ */
+export async function reconstructWorkspaceAtVersion(targetVersion) {
+	if (!Number.isInteger(targetVersion) || targetVersion < 1) {
+		throw new Error("Target version must be a positive integer.");
+	}
+
+	const database = await openMemoryDatabase();
+	const transaction = database.transaction(
+		[
+			STORES.APP_META,
+			STORES.ENTITY_SNAPSHOTS,
+			STORES.CHANGE_SETS,
+			STORES.CHANGE_EVENTS,
+		],
+		"readonly"
+	);
+	const completed = transactionToPromise(transaction);
+
+	try {
+		const metaStore = transaction.objectStore(STORES.APP_META);
+		const snapshotStore = transaction.objectStore(
+			STORES.ENTITY_SNAPSHOTS
+		);
+		const changeSetStore = transaction.objectStore(STORES.CHANGE_SETS);
+		const changeEventStore = transaction.objectStore(STORES.CHANGE_EVENTS);
+
+		const [metadata, snapshots, changeSets, events] = await Promise.all([
+			requestToPromise(metaStore.get(GLOBAL_VERSION_KEY)),
+			requestToPromise(snapshotStore.getAll()),
+			requestToPromise(changeSetStore.getAll()),
+			requestToPromise(changeEventStore.getAll()),
+		]);
+
+		await completed;
+
+		const currentVersion = metadata?.value;
+		if (!Number.isInteger(currentVersion) || currentVersion < 1) {
+			throw new Error("Global version metadata is missing or invalid.");
+		}
+
+		if (targetVersion > currentVersion) {
+			throw new Error(
+				`Version ${targetVersion} does not exist. Current version is ${currentVersion}.`
+			);
+		}
+
+		const checkpoint = snapshots
+			.filter(
+				(snapshot) =>
+					snapshot.entityType === "workspace" &&
+					(snapshot.globalVersion ?? snapshot.versionNumber) <=
+						targetVersion
+			)
+			.sort(
+				(a, b) =>
+					(b.globalVersion ?? b.versionNumber) -
+					(a.globalVersion ?? a.versionNumber)
+			)[0];
+
+		if (!checkpoint || !checkpoint.snapshot) {
+			throw new Error(
+				`No workspace checkpoint exists at or before version ${targetVersion}.`
+			);
+		}
+
+		const checkpointVersion =
+			checkpoint.globalVersion ?? checkpoint.versionNumber;
+
+		const versionsToReplay = changeSets
+			.filter((changeSet) => {
+				const version =
+					changeSet.globalVersion ?? changeSet.versionNumber;
+				return version > checkpointVersion && version <= targetVersion;
+			})
+			.sort(
+				(a, b) =>
+					(a.globalVersion ?? a.versionNumber) -
+					(b.globalVersion ?? b.versionNumber)
+			);
+
+		const expectedChangeSetCount = targetVersion - checkpointVersion;
+		if (versionsToReplay.length !== expectedChangeSetCount) {
+			throw new Error(
+				"History is incomplete: one or more Change Sets are missing."
+			);
+		}
+
+		for (let index = 0; index < versionsToReplay.length; index += 1) {
+			const version =
+				versionsToReplay[index].globalVersion ??
+				versionsToReplay[index].versionNumber;
+			if (version !== checkpointVersion + index + 1) {
+				throw new Error(
+					`History is incomplete at global version ${checkpointVersion + index + 1}.`
+				);
+			}
+		}
+
+		const replaySetIds = new Set(
+			versionsToReplay.map((changeSet) => changeSet.id)
+		);
+		const replayEvents = events
+			.filter((event) => replaySetIds.has(event.changeSetId))
+			.sort((a, b) => {
+				const versionA = a.globalVersion ?? 0;
+				const versionB = b.globalVersion ?? 0;
+				return versionA - versionB || (a.sequence || 0) - (b.sequence || 0);
+			});
+
+		for (const changeSet of versionsToReplay) {
+			const setEvents = replayEvents.filter(
+				(event) => event.changeSetId === changeSet.id
+			);
+			if (setEvents.length !== changeSet.eventCount) {
+				throw new Error(
+					`History is incomplete for Change Set ${changeSet.id}.`
+				);
+			}
+		}
+
+		const state = cloneData(checkpoint.snapshot);
+		const collectionByEntityType = {
+			project: "projects",
+			folder: "folders",
+			memory: "memories",
+		};
+
+		for (const event of replayEvents) {
+			const collectionName = collectionByEntityType[event.entityType];
+			if (!collectionName || !Array.isArray(state[collectionName])) {
+				throw new Error(
+					`Unsupported or invalid entity type in history: ${event.entityType}.`
+				);
+			}
+
+			const collection = state[collectionName];
+			const existingIndex = collection.findIndex(
+				(item) => item.id === event.entityId
+			);
+
+			if (event.after === null || event.after === undefined) {
+				if (existingIndex !== -1) {
+					collection.splice(existingIndex, 1);
+				}
+				continue;
+			}
+
+			if (
+				typeof event.after !== "object" ||
+				event.after.id !== event.entityId
+			) {
+				throw new Error(
+					`Invalid after-state for entity ${event.entityId}.`
+				);
+			}
+
+			if (existingIndex === -1) {
+				collection.push(cloneData(event.after));
+			} else {
+				collection[existingIndex] = cloneData(event.after);
+			}
+		}
+
+		return {
+			version: targetVersion,
+			checkpointVersion,
+			replayedChangeSets: versionsToReplay.length,
+			replayedEvents: replayEvents.length,
+			state,
+		};
+	} catch (error) {
+		await completed.catch(() => {});
+		throw error;
+	}
+}
+
+/**
  * Gets all snapshots for the global workspace.
  */
 export async function getWorkspaceSnapshots() {
