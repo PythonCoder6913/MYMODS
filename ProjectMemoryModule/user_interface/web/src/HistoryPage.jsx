@@ -25,12 +25,6 @@ const FILTERS = [
 	{ id: "deleted", label: "Deleted" },
 ];
 
-const ENTITY_COLLECTIONS = {
-	project: "projects",
-	folder: "folders",
-	memory: "memories",
-};
-
 function getEntityLabel(entityType) {
 	switch (entityType) {
 		case "project": return "Project";
