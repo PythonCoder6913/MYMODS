@@ -369,7 +369,6 @@ export default function HistoryPage() {
 						<div className="history-version-panel">
 							<div className="history-version-panel-heading">
 								<div><strong>Workspace at version #{selectedChangeSet.globalVersion ?? selectedChangeSet.versionNumber}</strong><span>Read-only preview. Your current workspace will not be changed.</span></div>
-								<badge-placeholder />
 							</div>
 							{versionLoading ? (
 								<div className="history-empty"><RefreshCw className="history-loading-icon" size={22} /><p>Reconstructing version...</p></div>
