@@ -157,26 +157,32 @@ export const recoveryRepository = {
 		const database = await openMemoryDatabase();
 
 		const transaction = database.transaction(
-			[STORES.DELETED_PROJECTS],
+			[STORES.DELETED_PROJECTS, STORES.PROJECTS],
 			"readonly"
 		);
 
 		const completed = transactionToPromise(transaction);
 
 		try {
-			const archives = await requestToPromise(
-				transaction
-					.objectStore(STORES.DELETED_PROJECTS)
-					.getAll()
-			);
+			const [archives, activeProjects] = await Promise.all([
+				requestToPromise(
+					transaction.objectStore(STORES.DELETED_PROJECTS).getAll()
+				),
+				requestToPromise(
+					transaction.objectStore(STORES.PROJECTS).getAll()
+				),
+			]);
 
 			await completed;
 
-			return archives.sort(
-				(a, b) =>
-					new Date(b.deletedAt).getTime() -
-					new Date(a.deletedAt).getTime()
-			);
+			const activeProjectIds = new Set(activeProjects.map((project) => project.id));
+			return archives
+				.filter((archive) => !activeProjectIds.has(archive.projectId))
+				.sort(
+					(a, b) =>
+						new Date(b.deletedAt).getTime() -
+						new Date(a.deletedAt).getTime()
+				);
 		} catch (error) {
 			await completed.catch(() => {});
 			throw error;
