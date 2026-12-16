@@ -626,3 +626,153 @@
 		width: 100%;
 	}
 }
+
+
+/* Content-only historical version preview */
+.history-preview-project.is-created {
+	border-color: rgba(34, 197, 94, 0.55);
+	background: rgba(34, 197, 94, 0.045);
+}
+
+.history-preview-folder.is-created {
+	border-left-color: rgba(34, 197, 94, 0.7);
+}
+
+.history-preview-status {
+	display: inline-flex;
+	align-items: center;
+	margin-left: 7px;
+	padding: 2px 6px;
+	border-radius: 5px;
+	font-size: 10px;
+	font-weight: 650;
+}
+
+.history-preview-status.created {
+	background: rgba(34, 197, 94, 0.13);
+	color: #86efac;
+}
+
+.history-preview-memory-card {
+	min-width: 0;
+	margin: 10px 0 0 24px;
+	padding: 12px;
+	border: 1px solid var(--border);
+	border-radius: 8px;
+	background: var(--surface);
+}
+
+.history-preview-memory-card.is-created {
+	border-color: rgba(34, 197, 94, 0.55);
+	background: rgba(34, 197, 94, 0.07);
+}
+
+.history-preview-memory-title {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+	color: var(--text);
+	font-size: 12px;
+}
+
+.history-preview-memory-title strong {
+	overflow-wrap: anywhere;
+}
+
+.history-preview-memory-description {
+	margin: 9px 0 0 22px;
+	color: var(--text);
+	font-size: 12px;
+	line-height: 1.55;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.history-preview-memory-content {
+	max-height: 320px;
+	overflow: auto;
+	margin: 9px 0 0 22px;
+	padding: 10px;
+	border: 1px solid var(--border);
+	border-radius: 6px;
+	background: var(--bg);
+	color: var(--text);
+	font-family: inherit;
+	font-size: 12px;
+	line-height: 1.6;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.history-preview-memory-location {
+	margin: 9px 0 0 22px;
+	color: var(--muted);
+	font-size: 10px;
+}
+
+.history-deleted-preview {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	margin-top: 8px;
+	padding: 14px;
+	border: 1px solid rgba(239, 68, 68, 0.45);
+	border-radius: 9px;
+	background: rgba(239, 68, 68, 0.045);
+}
+
+.history-deleted-preview-heading {
+	color: #fca5a5;
+	font-size: 12px;
+	font-weight: 700;
+}
+
+.history-deleted-entity {
+	padding: 11px;
+	border: 1px solid rgba(239, 68, 68, 0.3);
+	border-radius: 7px;
+	background: rgba(239, 68, 68, 0.07);
+	color: #fca5a5;
+}
+
+.history-deleted-entity-title {
+	font-size: 13px;
+	font-weight: 650;
+	text-decoration: line-through;
+	text-decoration-color: #ef4444;
+}
+
+.history-deleted-entity p {
+	margin: 8px 0 0;
+	color: #fca5a5;
+	font-size: 12px;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	text-decoration: line-through;
+	text-decoration-color: #ef4444;
+}
+
+.history-deleted-entity pre {
+	max-height: 260px;
+	overflow: auto;
+	margin: 8px 0 0;
+	padding: 9px;
+	border-radius: 6px;
+	background: rgba(239, 68, 68, 0.09);
+	color: #fca5a5;
+	font-family: inherit;
+	font-size: 12px;
+	line-height: 1.55;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	text-decoration: line-through;
+	text-decoration-color: #ef4444;
+}
+
+.history-deleted-location {
+	margin-top: 9px;
+	color: #fca5a5;
+	font-size: 10px;
+	text-decoration: none;
+}
