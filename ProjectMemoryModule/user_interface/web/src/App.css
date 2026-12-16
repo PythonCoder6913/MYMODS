@@ -2020,3 +2020,17 @@ h1 {
 .storage-delete-modal-actions button:disabled{cursor:not-allowed;opacity:.45}
 .storage-delete-error{color:var(--danger);font-size:12px}
 @media(max-width:600px){.storage-danger-zone{align-items:stretch;flex-direction:column}.storage-delete-all-button{width:100%}}
+
+
+/* Keep the content editor actions visually separated. */
+.memory-content-actions {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 10px;
+	flex-wrap: wrap;
+}
+
+.memory-content-actions > button {
+	flex: 0 0 auto;
+}
