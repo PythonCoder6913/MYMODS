@@ -477,13 +477,7 @@ function Dashboard({
 
 			</div>
 
-			<section className="content-section recent-activity-section">
-				<div className="section-heading">
-					<div>
-						<h2>History</h2>
-						<p className="muted">Your latest workspace changes.</p>
-					</div>
-				</div>
+			<section className="recent-activity-section">
 				<RecentActivityCard onShowHistory={onShowHistory} />
 			</section>
 
@@ -577,6 +571,21 @@ function RecentActivityCard({ onShowHistory }) {
 
 	return (
 		<button className="recent-activity-card" type="button" onClick={onShowHistory}>
+			<div className="recent-activity-heading">
+				<div className="recent-activity-heading-title">
+					<span className="recent-activity-heading-icon"><HistoryIcon size={19} /></span>
+					<div>
+						<strong>History</strong>
+						<span>Your latest workspace changes.</span>
+					</div>
+				</div>
+				<span className="recent-activity-period">
+					{range === "24h" ? "Last 24 hours" :
+					 range === "7d" ? "Last 7 days" :
+					 range === "30d" ? "Last 30 days" :
+					 range === "90d" ? "Last 90 days" : "All time"}
+				</span>
+			</div>
 			<div className="recent-activity-summary">
 				<div className="recent-activity-summary-main">
 					<span className="recent-activity-icon"><HistoryIcon size={20} /></span>
@@ -587,14 +596,9 @@ function RecentActivityCard({ onShowHistory }) {
 						</strong>
 					</div>
 				</div>
-				<span className="recent-activity-period">
-					{range === "24h" ? "Last 24 hours" :
-					 range === "7d" ? "Last 7 days" :
-					 range === "30d" ? "Last 30 days" :
-					 range === "90d" ? "Last 90 days" : "All time"}
-				</span>
 			</div>
 			<div className="recent-activity-list">
+				<strong className="recent-activity-list-heading">Recent changes</strong>
 				{loading ? (
 					<p>Loading recent changes...</p>
 				) : error ? (
@@ -603,7 +607,8 @@ function RecentActivityCard({ onShowHistory }) {
 					<p>No activity in this period.</p>
 				) : recentItems.map((item) => (
 					<div className="recent-activity-item" key={item.id}>
-						<span>{item.description || "Workspace updated"}</span>
+						<span className="recent-activity-item-marker"><HistoryIcon size={15} /></span>
+						<span className="recent-activity-item-description">{item.description || "Workspace updated"}</span>
 						<small>{new Date(item.createdAt).toLocaleString()}</small>
 					</div>
 				))}
