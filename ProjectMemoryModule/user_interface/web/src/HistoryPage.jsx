@@ -231,6 +231,18 @@ function getEntityLocation(entity, locationState) {
 	return parts.join(" / ") || "Workspace";
 }
 
+function toPlainText(value) {
+	if (typeof value !== "string") return "";
+	const text = value
+		.replace(/<\s*br\s*\/?\s*>/gi, "\n")
+		.replace(/<\s*\/(p|div|section|article|h[1-6]|li|blockquote)\s*>/gi, "\n")
+		.replace(/<\s*(p|div|section|article|h[1-6]|li|blockquote)(\s[^>]*)?>/gi, "")
+		.replace(/<[^>]*>/g, "");
+	const decoder = document.createElement("textarea");
+	decoder.innerHTML = text;
+	return decoder.value.replace(/\n{3,}/g, "\n\n").trim();
+}
+
 function VersionPreview({ state, events = [] }) {
 	if (!state) return null;
 	const projects = state.projects || [];
@@ -296,7 +308,7 @@ function VersionPreview({ state, events = [] }) {
 							<article className="history-deleted-entity" key={event.id || event.entityId}>
 								<div className="history-deleted-entity-title">{name}</div>
 								{entity.description && <p>{entity.description}</p>}
-								{event.entityType === "memory" && entity.content && <pre>{entity.content}</pre>}
+								{event.entityType === "memory" && entity.content && <div className="history-preview-memory-content">{toPlainText(entity.content)}</div>}
 								<div className="history-deleted-location">Was in: {getEntityLocation(entity, locationState)}</div>
 							</article>
 						);
@@ -316,7 +328,7 @@ function MemoryVersionCard({ memory, state, created }) {
 				{created && <span className="history-preview-status created">Created</span>}
 			</div>
 			{memory.description && <p className="history-preview-memory-description">{memory.description}</p>}
-			{memory.content && <pre className="history-preview-memory-content">{memory.content}</pre>}
+			{memory.content && <div className="history-preview-memory-content">{toPlainText(memory.content)}</div>}
 			<div className="history-preview-memory-location">Location: {getEntityLocation(memory, state)}</div>
 		</article>
 	);
