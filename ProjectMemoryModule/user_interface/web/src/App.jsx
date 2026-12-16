@@ -2335,7 +2335,7 @@ function SettingsPage({
 									</div>
 									<p>Exported: {cloudWorkspacePreview.exportedAt ? new Date(cloudWorkspacePreview.exportedAt).toLocaleString() : "Unknown"}</p>
 									<div className="storage-cloud-preview-grid">
-										{[["Projects","projects"],["Folders","folders"],["Memories","memories"],["History snapshots","entitySnapshots"],["Change Sets","changeSets"],["Change Events","changeEvents"],["Deleted Projects","deletedProjects"]].map(([label,key]) => (
+										{[["Projects","projects"],["Folders","folders"],["Memories","memories"],["Legacy versions","memoryVersions"],["History snapshots","entitySnapshots"],["Change Sets","changeSets"],["Change Events","changeEvents"],["App metadata","appMeta"],["Deleted Projects","deletedProjects"]].map(([label,key]) => (
 											<div key={key}><span>{label}</span><strong>{cloudWorkspacePreview.counts[key] ?? 0}</strong></div>
 										))}
 									</div>
