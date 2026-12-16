@@ -6,16 +6,7 @@ import {
 } from "./memoryDatabase";
 
 const STORE_NAMES = Object.values(STORES);
-const REQUIRED_STORES = [
-	STORES.PROJECTS,
-	STORES.FOLDERS,
-	STORES.MEMORIES,
-	STORES.ENTITY_SNAPSHOTS,
-	STORES.CHANGE_SETS,
-	STORES.CHANGE_EVENTS,
-	STORES.APP_META,
-	STORES.DELETED_PROJECTS,
-];
+const REQUIRED_STORES = STORE_NAMES;
 
 function assert(condition, message) {
 	if (!condition) throw new Error(message);
