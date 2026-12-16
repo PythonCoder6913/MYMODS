@@ -6,6 +6,22 @@ import {
 	STORES,
 } from "./memoryDatabase";
 
+import {
+	initializeGlobalHistory,
+	appendChangeSet,
+	createChangeEvent,
+} from "./versionRepository";
+
+const HISTORY_TRANSACTION_STORES = [
+	STORES.PROJECTS,
+	STORES.FOLDERS,
+	STORES.MEMORIES,
+	STORES.ENTITY_SNAPSHOTS,
+	STORES.CHANGE_SETS,
+	STORES.CHANGE_EVENTS,
+	STORES.APP_META,
+];
+
 async function runTransaction(storeNames, mode, callback) {
 	const database = await openMemoryDatabase();
 	const transaction = database.transaction(storeNames, mode);
@@ -43,6 +59,17 @@ async function validateProject(transaction, projectId) {
 	return project;
 }
 
+function folderRelation(folderId) {
+	return folderId
+		? [
+			{
+				entityType: "folder",
+				entityId: folderId,
+			},
+		]
+		: [];
+}
+
 export const memoryRepository = {
 	// PROJECT FOLDERS
 
@@ -64,28 +91,56 @@ export const memoryRepository = {
 	},
 
 	async createFolder(projectId, name) {
-		const trimmedName = name.trim();
+		await initializeGlobalHistory();
+
+		const trimmedName = String(name || "").trim();
 
 		if (!trimmedName) {
 			throw new Error("Folder name cannot be empty.");
 		}
 
+		const now = new Date().toISOString();
+
 		const folder = {
 			id: crypto.randomUUID(),
 			projectId,
 			name: trimmedName,
-			createdAt: new Date().toISOString(),
-			updatedAt: new Date().toISOString(),
+			createdAt: now,
+			updatedAt: now,
 		};
 
 		await runTransaction(
-			[STORES.PROJECTS, STORES.FOLDERS],
+			HISTORY_TRANSACTION_STORES,
 			"readwrite",
 			async (transaction) => {
 				await validateProject(transaction, projectId);
 
 				await requestToPromise(
 					transaction.objectStore(STORES.FOLDERS).add(folder)
+				);
+
+				await appendChangeSet(
+					transaction,
+					[
+						createChangeEvent({
+							entityType: "folder",
+							entityId: folder.id,
+							action: "created",
+							projectId,
+							before: null,
+							after: folder,
+							relatedEntities: [
+								{
+									entityType: "project",
+									entityId: projectId,
+								},
+							],
+						}),
+					],
+					{
+						projectId,
+						description: `Created folder "${folder.name}"`,
+					}
 				);
 			}
 		);
@@ -94,14 +149,16 @@ export const memoryRepository = {
 	},
 
 	async renameFolder(projectId, id, name) {
-		const trimmedName = name.trim();
+		await initializeGlobalHistory();
+
+		const trimmedName = String(name || "").trim();
 
 		if (!trimmedName) {
 			throw new Error("Folder name cannot be empty.");
 		}
 
 		return runTransaction(
-			[STORES.FOLDERS],
+			HISTORY_TRANSACTION_STORES,
 			"readwrite",
 			async (transaction) => {
 				const store = transaction.objectStore(STORES.FOLDERS);
@@ -111,6 +168,10 @@ export const memoryRepository = {
 					throw new Error("Folder not found in this project.");
 				}
 
+				if (folder.name === trimmedName) {
+					return folder;
+				}
+
 				const updated = {
 					...folder,
 					name: trimmedName,
@@ -118,14 +179,35 @@ export const memoryRepository = {
 				};
 
 				await requestToPromise(store.put(updated));
+
+				await appendChangeSet(
+					transaction,
+					[
+						createChangeEvent({
+							entityType: "folder",
+							entityId: id,
+							action: "updated",
+							projectId,
+							before: folder,
+							after: updated,
+						}),
+					],
+					{
+						projectId,
+						description: `Renamed folder "${folder.name}"`,
+					}
+				);
+
 				return updated;
 			}
 		);
 	},
 
 	async deleteFolder(projectId, id) {
+		await initializeGlobalHistory();
+
 		return runTransaction(
-			[STORES.FOLDERS, STORES.MEMORIES],
+			HISTORY_TRANSACTION_STORES,
 			"readwrite",
 			async (transaction) => {
 				const folderStore = transaction.objectStore(STORES.FOLDERS);
@@ -141,19 +223,59 @@ export const memoryRepository = {
 					memoryStore.index("folderId").getAll(id)
 				);
 
+				const events = [];
+				const now = new Date().toISOString();
+
 				for (const memory of memories) {
 					if (memory.projectId !== projectId) continue;
 
-					await requestToPromise(
-						memoryStore.put({
-							...memory,
-							folderId: "",
-							updatedAt: new Date().toISOString(),
+					const updated = {
+						...memory,
+						folderId: "",
+						updatedAt: now,
+					};
+
+					await requestToPromise(memoryStore.put(updated));
+
+					events.push(
+						createChangeEvent({
+							entityType: "memory",
+							entityId: memory.id,
+							action: "moved",
+							projectId,
+							before: memory,
+							after: updated,
+							relatedEntities: [
+								{
+									entityType: "folder",
+									entityId: id,
+								},
+							],
 						})
 					);
 				}
 
 				await requestToPromise(folderStore.delete(id));
+
+				events.push(
+					createChangeEvent({
+						entityType: "folder",
+						entityId: id,
+						action: "deleted",
+						projectId,
+						before: folder,
+						after: null,
+					})
+				);
+
+				await appendChangeSet(
+					transaction,
+					events,
+					{
+						projectId,
+						description: `Deleted folder "${folder.name}"`,
+					}
+				);
 			}
 		);
 	},
@@ -178,6 +300,8 @@ export const memoryRepository = {
 	},
 
 	async createMemory(projectId, data) {
+		await initializeGlobalHistory();
+
 		const title = String(data.title || "").trim();
 		const description = String(data.description ?? "").trim();
 		const content = String(data.content ?? "");
@@ -187,6 +311,8 @@ export const memoryRepository = {
 			throw new Error("Memory title is required.");
 		}
 
+		const now = new Date().toISOString();
+
 		const memory = {
 			id: crypto.randomUUID(),
 			projectId,
@@ -194,19 +320,19 @@ export const memoryRepository = {
 			description,
 			content,
 			folderId,
-			createdAt: new Date().toISOString(),
-			updatedAt: new Date().toISOString(),
+			createdAt: now,
+			updatedAt: now,
 		};
 
 		await runTransaction(
-			[STORES.PROJECTS, STORES.FOLDERS, STORES.MEMORIES],
+			HISTORY_TRANSACTION_STORES,
 			"readwrite",
 			async (transaction) => {
 				await validateProject(transaction, projectId);
 
-				if (memory.folderId) {
+				if (folderId) {
 					const folder = await requestToPromise(
-						transaction.objectStore(STORES.FOLDERS).get(memory.folderId)
+						transaction.objectStore(STORES.FOLDERS).get(folderId)
 					);
 
 					if (!folder || folder.projectId !== projectId) {
@@ -217,6 +343,25 @@ export const memoryRepository = {
 				await requestToPromise(
 					transaction.objectStore(STORES.MEMORIES).add(memory)
 				);
+
+				await appendChangeSet(
+					transaction,
+					[
+						createChangeEvent({
+							entityType: "memory",
+							entityId: memory.id,
+							action: "created",
+							projectId,
+							before: null,
+							after: memory,
+							relatedEntities: folderRelation(folderId),
+						}),
+					],
+					{
+						projectId,
+						description: `Created memory "${memory.title}"`,
+					}
+				);
 			}
 		);
 
@@ -224,8 +369,10 @@ export const memoryRepository = {
 	},
 
 	async updateMemory(projectId, id, data) {
+		await initializeGlobalHistory();
+
 		return runTransaction(
-			[STORES.FOLDERS, STORES.MEMORIES],
+			HISTORY_TRANSACTION_STORES,
 			"readwrite",
 			async (transaction) => {
 				const store = transaction.objectStore(STORES.MEMORIES);
@@ -266,6 +413,16 @@ export const memoryRepository = {
 					}
 				}
 
+				const changed =
+					title !== existing.title ||
+					description !== (existing.description || "") ||
+					content !== (existing.content || "") ||
+					folderId !== (existing.folderId || "");
+
+				if (!changed) {
+					return existing;
+				}
+
 				const updated = {
 					...existing,
 					title,
@@ -276,14 +433,45 @@ export const memoryRepository = {
 				};
 
 				await requestToPromise(store.put(updated));
+
+				const moved = folderId !== (existing.folderId || "");
+
+				const relatedEntities = [
+					...folderRelation(existing.folderId),
+					...folderRelation(folderId),
+				];
+
+				await appendChangeSet(
+					transaction,
+					[
+						createChangeEvent({
+							entityType: "memory",
+							entityId: id,
+							action: moved ? "moved" : "updated",
+							projectId,
+							before: existing,
+							after: updated,
+							relatedEntities,
+						}),
+					],
+					{
+						projectId,
+						description: moved
+							? `Moved memory "${updated.title}"`
+							: `Updated memory "${updated.title}"`,
+					}
+				);
+
 				return updated;
 			}
 		);
 	},
 
 	async deleteMemory(projectId, id) {
+		await initializeGlobalHistory();
+
 		return runTransaction(
-			[STORES.MEMORIES],
+			HISTORY_TRANSACTION_STORES,
 			"readwrite",
 			async (transaction) => {
 				const store = transaction.objectStore(STORES.MEMORIES);
@@ -294,6 +482,25 @@ export const memoryRepository = {
 				}
 
 				await requestToPromise(store.delete(id));
+
+				await appendChangeSet(
+					transaction,
+					[
+						createChangeEvent({
+							entityType: "memory",
+							entityId: id,
+							action: "deleted",
+							projectId,
+							before: memory,
+							after: null,
+							relatedEntities: folderRelation(memory.folderId),
+						}),
+					],
+					{
+						projectId,
+						description: `Deleted memory "${memory.title}"`,
+					}
+				);
 			}
 		);
 	},
