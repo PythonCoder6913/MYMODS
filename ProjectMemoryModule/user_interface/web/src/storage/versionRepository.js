@@ -969,7 +969,7 @@ export async function restoreChangeSet(changeSetId) {
 
 	const database = await openMemoryDatabase();
 	const transaction = database.transaction(
-		[...HISTORY_TRANSACTION_STORES, STORES.DELETED_PROJECTS],
+		HISTORY_TRANSACTION_STORES,
 		"readwrite"
 	);
 	const completed = transactionToPromise(transaction);
