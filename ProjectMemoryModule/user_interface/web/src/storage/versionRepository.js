@@ -251,11 +251,27 @@ export async function appendChangeSet(
 		return null;
 	}
 
+	const supportedEntityTypes = new Set(["project", "folder", "memory"]);
+	const supportedActions = new Set(["created", "updated", "moved", "deleted", "restored"]);
+
 	for (const event of events) {
-		if (!event.entityType || !event.entityId || !event.action) {
-			throw new Error(
-				"Every Change Event requires entityType, entityId and action."
-			);
+		if (
+			!supportedEntityTypes.has(event.entityType) ||
+			typeof event.entityId !== "string" ||
+			!event.entityId ||
+			!supportedActions.has(event.action)
+		) {
+			throw new Error("Every Change Event requires a supported entityType, entityId and action.");
+		}
+
+		for (const [stateName, state] of [["before", event.before], ["after", event.after]]) {
+			if (
+				state !== null &&
+				state !== undefined &&
+				(typeof state !== "object" || Array.isArray(state) || state.id !== event.entityId)
+			) {
+				throw new Error(`Change Event ${stateName}-state must be an entity object with the matching ID, or null.`);
+			}
 		}
 	}
 
