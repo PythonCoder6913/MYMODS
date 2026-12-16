@@ -418,6 +418,12 @@ h1 {
   margin-bottom: 10px;
 }
 
+.settings-content {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+
 .settings-content h1 {
   font-size: 25px;
   margin-bottom: 8px;
@@ -1960,7 +1966,6 @@ h1 {
 :root[data-theme="dark"] .stat-card,
 :root[data-theme="dark"] .quick-card,
 :root[data-theme="dark"] .recent-activity-card,
-:root[data-theme="dark"] .settings-content,
 :root[data-theme="dark"] .memory-editor,
 :root[data-theme="dark"] .empty-state {
   background: var(--surface);
