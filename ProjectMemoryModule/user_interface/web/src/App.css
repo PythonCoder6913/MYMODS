@@ -2183,3 +2183,132 @@ h1 {
 		align-items: flex-start;
 	}
 }
+
+
+/* Cloud storage provider connection */
+.storage-cloud-group {
+	margin-top: 22px;
+}
+
+.storage-cloud-provider-card {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 14px;
+	padding: 14px;
+	border: 1px solid var(--border);
+	border-radius: 9px;
+	background: var(--surface);
+}
+
+.storage-cloud-provider-main {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	min-width: 0;
+}
+
+.storage-cloud-provider-icon {
+	display: grid;
+	place-items: center;
+	width: 40px;
+	height: 40px;
+	flex: 0 0 40px;
+	border: 1px solid var(--border);
+	border-radius: 9px;
+	background: var(--surface-hover);
+	color: var(--accent);
+}
+
+.storage-cloud-provider-copy {
+	display: flex;
+	flex-direction: column;
+	gap: 5px;
+	min-width: 0;
+}
+
+.storage-cloud-provider-copy strong {
+	color: var(--text);
+	font-size: 13px;
+}
+
+.storage-cloud-provider-copy span,
+.storage-cloud-provider-meta,
+.storage-cloud-provider-help {
+	color: var(--muted);
+	font-size: 11px;
+	line-height: 1.5;
+}
+
+.storage-cloud-provider-status {
+	display: inline-flex;
+	align-items: center;
+	gap: 7px;
+	flex: 0 0 auto;
+	color: var(--muted);
+	font-size: 11px;
+	font-weight: 600;
+}
+
+.storage-cloud-provider-status > span {
+	width: 7px;
+	height: 7px;
+	border-radius: 50%;
+	background: var(--muted);
+}
+
+.storage-cloud-provider-status.connected {
+	color: var(--success);
+}
+
+.storage-cloud-provider-status.connected > span {
+	background: var(--success);
+}
+
+.storage-cloud-provider-meta {
+	margin: 8px 0 0;
+}
+
+.storage-cloud-provider-help {
+	margin: 10px 0 0;
+}
+
+.storage-cloud-provider-success {
+	margin: 10px 0 0;
+	color: var(--success);
+	font-size: 12px;
+}
+
+.storage-cloud-provider-button {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 100%;
+	margin-top: 12px;
+	padding: 10px 13px;
+	border: 1px solid var(--accent);
+	border-radius: 8px;
+	background: var(--accent);
+	color: white;
+	font: inherit;
+	font-size: 12px;
+	font-weight: 650;
+	cursor: pointer;
+	transition: filter 0.15s ease, opacity 0.15s ease;
+}
+
+.storage-cloud-provider-button:hover:not(:disabled) {
+	filter: brightness(1.1);
+}
+
+.storage-cloud-provider-button:disabled {
+	cursor: not-allowed;
+	opacity: 0.5;
+}
+
+@media (max-width: 600px) {
+	.storage-cloud-provider-card {
+		align-items: flex-start;
+		flex-direction: column;
+	}
+}
