@@ -875,7 +875,7 @@ h1 {
   padding: 11px 14px;
   border: 1px solid var(--border, #e5e7eb);
   border-radius: 9px;
-  color: #8b929d;
+  color: var(--muted);
   background: var(--surface, #fff);
 }
 
@@ -1046,7 +1046,7 @@ h1 {
 
 .memory-detail-heading p {
   margin: 8px 0 0;
-  color: #9299a4;
+  color: var(--muted);
   font-size: 12px;
 }
 
@@ -1161,7 +1161,7 @@ h1 {
 }
 
 .memory-folder-item.active {
-  background: #eef2ff;
+  background: var(--accent-soft);
   color: var(--accent);
   font-weight: 600;
 }
@@ -1411,12 +1411,12 @@ h1 {
 }
 
 .storage-editor-tool:hover:not(:disabled) {
-	background: rgba(128, 128, 128, 0.15);
+	background: var(--surface-hover);
 }
 
 .storage-editor-tool.active {
-	background: rgba(99, 102, 241, 0.15);
-	color: #6366f1;
+	background: var(--accent-soft);
+	color: var(--accent);
 }
 
 .storage-editor-tool:disabled {
@@ -1651,7 +1651,7 @@ h1 {
 
 .settings-error {
 	margin: 10px 0 0;
-	color: #cf222e;
+	color: var(--danger);
 	font-size: 12px;
 }
 
@@ -1960,7 +1960,7 @@ h1 {
 :root[data-theme="dark"] select,
 :root[data-theme="dark"] .settings-input,
 :root[data-theme="dark"] .project-select {
-  background: #0d1117;
+  background: var(--bg);
   color: var(--text);
   border-color: var(--border);
 }
