@@ -1699,3 +1699,147 @@ h1 {
 	flex-direction: column;
 	gap: 6px;
 }
+
+
+/* Dashboard History card: distinct full-width activity panel */
+.recent-activity-section {
+	width: 100%;
+	margin-top: 28px;
+}
+
+.recent-activity-card {
+	display: block;
+	padding: 0 24px;
+	border-radius: 12px;
+	text-align: left;
+}
+
+.recent-activity-card:hover {
+	transform: translateY(-1px);
+}
+
+.recent-activity-heading {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 16px;
+	padding: 20px 0 18px;
+	border-bottom: 1px solid var(--border);
+}
+
+.recent-activity-heading-title {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	min-width: 0;
+}
+
+.recent-activity-heading-icon {
+	display: grid;
+	place-items: center;
+	width: 38px;
+	height: 38px;
+	flex: 0 0 38px;
+	border: 1px solid var(--border);
+	border-radius: 10px;
+	background: var(--surface-hover);
+	color: var(--accent);
+}
+
+.recent-activity-heading-title > div {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+
+.recent-activity-heading-title strong {
+	color: var(--text);
+	font-size: 16px;
+	font-weight: 650;
+}
+
+.recent-activity-heading-title > div > span {
+	color: var(--muted);
+	font-size: 12px;
+}
+
+.recent-activity-summary {
+	align-items: center;
+	padding: 20px 0;
+}
+
+.recent-activity-summary-main {
+	gap: 13px;
+}
+
+.recent-activity-icon {
+	width: 46px;
+	height: 46px;
+	flex-basis: 46px;
+	border-radius: 11px;
+}
+
+.recent-activity-count {
+	font-size: 32px;
+}
+
+.recent-activity-list {
+	padding: 2px 0 4px;
+}
+
+.recent-activity-list-heading {
+	display: block;
+	padding: 2px 0 8px;
+	color: var(--text);
+	font-size: 13px;
+	font-weight: 650;
+}
+
+.recent-activity-item {
+	justify-content: flex-start;
+	min-height: 48px;
+	padding: 11px 0;
+}
+
+.recent-activity-item-marker {
+	display: grid;
+	place-items: center;
+	width: 28px;
+	height: 28px;
+	flex: 0 0 28px;
+	border-radius: 8px;
+	background: var(--surface-hover);
+	color: var(--muted);
+}
+
+.recent-activity-item-description {
+	flex: 1;
+	min-width: 0;
+	color: var(--text);
+	font-size: 13px;
+}
+
+.recent-activity-item small {
+	margin-left: auto;
+}
+
+.recent-activity-footer {
+	min-height: 48px;
+	margin-top: 4px;
+	border-top: 1px solid var(--border);
+}
+
+@media (max-width: 600px) {
+	.recent-activity-card {
+		padding: 0 16px;
+	}
+
+	.recent-activity-heading {
+		align-items: flex-start;
+		flex-direction: column;
+	}
+
+	.recent-activity-summary {
+		align-items: flex-start;
+	}
+}
