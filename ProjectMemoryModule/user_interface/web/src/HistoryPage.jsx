@@ -177,7 +177,7 @@ function ChangeDiff({ event }) {
 					<div className="history-diff-block" key={key}>
 						<div className="history-diff-field-label">{key}</div>
 						<pre className={`history-diff-line ${event.after ? "added" : "deleted"}`}>
-							{formatValue(fieldValue)}
+							{key === "content" ? toPlainText(fieldValue) : formatValue(fieldValue)}
 						</pre>
 					</div>
 				))}
@@ -192,13 +192,15 @@ function ChangeDiff({ event }) {
 	return (
 		<div className="history-diff-fields">
 			{fields.map(({ key, before, after }) => {
-				const isText = typeof before === "string" && typeof after === "string";
+				const displayBefore = key === "content" ? toPlainText(before) : before;
+				const displayAfter = key === "content" ? toPlainText(after) : after;
+				const isText = typeof displayBefore === "string" && typeof displayAfter === "string";
 				return (
 					<div className="history-diff-block" key={key}>
 						<div className="history-diff-field-label">{key}</div>
 						{isText ? (
 							<div className="history-diff-lines">
-								{getLineDiff(before, after).map((line, index) => (
+								{getLineDiff(displayBefore, displayAfter).map((line, index) => (
 									<div className={`history-diff-line ${line.type}`} key={`${key}-${index}`}>
 										<span className="history-diff-marker">
 											{line.type === "added" ? "+" : line.type === "deleted" ? "−" : " "}
@@ -209,8 +211,8 @@ function ChangeDiff({ event }) {
 							</div>
 						) : (
 							<div className="history-diff-value-pair">
-								<pre className="history-diff-line deleted">{formatValue(before)}</pre>
-								<pre className="history-diff-line added">{formatValue(after)}</pre>
+								<pre className="history-diff-line deleted">{formatValue(displayBefore)}</pre>
+								<pre className="history-diff-line added">{formatValue(displayAfter)}</pre>
 							</div>
 						)}
 					</div>
@@ -235,14 +237,20 @@ function getEntityLocation(entity, locationState) {
 
 function toPlainText(value) {
 	if (typeof value !== "string") return "";
-	const text = value
+
+	// Decode escaped HTML first, so strings such as "&lt;p&gt;text&lt;/p&gt;"
+	// are treated as markup rather than displayed literally.
+	const decoder = document.createElement("textarea");
+	decoder.innerHTML = value;
+	const decoded = decoder.value;
+
+	return decoded
 		.replace(/<\s*br\s*\/?\s*>/gi, "\n")
 		.replace(/<\s*\/(p|div|section|article|h[1-6]|li|blockquote)\s*>/gi, "\n")
 		.replace(/<\s*(p|div|section|article|h[1-6]|li|blockquote)(\s[^>]*)?>/gi, "")
-		.replace(/<[^>]*>/g, "");
-	const decoder = document.createElement("textarea");
-	decoder.innerHTML = text;
-	return decoder.value.replace(/\n{3,}/g, "\n\n").trim();
+		.replace(/<[^>]*>/g, "")
+		.replace(/\n{3,}/g, "\n\n")
+		.trim();
 }
 
 function VersionPreview({ state, events = [], isBaseline = false }) {
