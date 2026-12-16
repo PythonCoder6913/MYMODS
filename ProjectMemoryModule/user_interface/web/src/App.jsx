@@ -1,5 +1,6 @@
 
 import MemoryPage from "./MemoryPage";
+import RecoveryPage from "./RecoveryPage";
 import { useEffect, useState } from "react";
 import {
 	Activity,
@@ -17,6 +18,7 @@ import {
 	Pencil,
 	Trash2,
 	X,
+	Archive,
 } from "lucide-react";
 import "./App.css";
 import { projectRepository } from "./storage/projectRepository";
@@ -74,6 +76,28 @@ function App() {
 	function openProject(project) {
 		setSelectedProject(project.id);
 		navigate(`project:${project.id}`);
+	}
+
+	async function refreshWorkspace() {
+		const [loadedProjects, memoryCount] = await Promise.all([
+			projectRepository.getAll(),
+			projectRepository.getTotalMemories(),
+		]);
+
+		setProjects(loadedProjects);
+		setTotalMemories(memoryCount);
+	}
+
+	async function handleProjectRestored() {
+		try {
+			await refreshWorkspace();
+			setProjectsExpanded(true);
+		} catch (error) {
+			console.error("Failed to refresh workspace:", error);
+			window.alert(
+				"Project was restored, but the workspace could not refresh."
+			);
+		}
 	}
 
 	async function createProject() {
@@ -148,7 +172,7 @@ function App() {
 		}
 
 		const confirmed = window.confirm(
-			`Delete "${project.name}" and all its folders and memories? This project will be recoverable from Versioning & Recovery.`
+			`Delete "${project.name}" and all its folders and memories? This project will be recoverable from Recovery.`
 		);
 
 		if (!confirmed) return;
@@ -192,6 +216,14 @@ function App() {
 					>
 						<LayoutDashboard aria-hidden="true" />
 						Dashboard
+					</button>
+
+					<button
+						className={`nav-item ${page === "Recovery" ? "active" : ""}`}
+						onClick={() => navigate("Recovery")}
+					>
+						<Archive aria-hidden="true" />
+						Recovery
 					</button>
 
 					<p className="nav-label project-label">PROJECTS</p>
@@ -367,6 +399,12 @@ function App() {
 										totalMemories={totalMemories}
 										openProject={openProject}
 										createProject={createProject}
+									/>
+								)}
+
+								{page === "Recovery" && (
+									<RecoveryPage
+										onProjectRestored={handleProjectRestored}
 									/>
 								)}
 
