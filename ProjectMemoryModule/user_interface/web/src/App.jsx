@@ -18,6 +18,7 @@ import {
 	UserRound,
 	Info,
 	HardDrive,
+	Cloud,
 	Pencil,
 	Trash2,
 	X,
@@ -25,6 +26,7 @@ import {
 import "./App.css";
 import { projectRepository } from "./storage/projectRepository";
 import { getLocalStorageOverview } from "./storage/storageProvider";
+import { googleDriveProvider } from "./storage/googleDriveProvider";
 import {
 	initializeGlobalHistory,
 	getGlobalHistory,
@@ -737,6 +739,13 @@ function SettingsPage({
 	const [storageLoading, setStorageLoading] = useState(false);
 	const [storageRefreshKey, setStorageRefreshKey] = useState(0);
 	const [storageError, setStorageError] = useState("");
+	const [googleDriveConnection, setGoogleDriveConnection] = useState(
+		() => googleDriveProvider.getConnection()
+	);
+	const [googleAuthReady, setGoogleAuthReady] = useState(false);
+	const [googleDriveBusy, setGoogleDriveBusy] = useState(false);
+	const [googleDriveError, setGoogleDriveError] = useState("");
+	const [googleDriveSuccess, setGoogleDriveSuccess] = useState("");
 
 	useEffect(() => {
 		let active = true;
@@ -767,6 +776,18 @@ function SettingsPage({
 		let active = true;
 		setStorageLoading(true);
 		setStorageError("");
+		setGoogleDriveConnection(googleDriveProvider.getConnection());
+		setGoogleDriveError("");
+		setGoogleDriveSuccess("");
+
+		googleDriveProvider.loadAuthorizationLibrary()
+			.then(() => {
+				if (active) setGoogleAuthReady(true);
+			})
+			.catch((error) => {
+				console.error("Could not load Google authorization:", error);
+				if (active) setGoogleDriveError(error.message);
+			});
 
 		getLocalStorageOverview()
 			.then((overview) => {
@@ -784,6 +805,31 @@ function SettingsPage({
 			active = false;
 		};
 	}, [section, storageRefreshKey]);
+
+	async function handleGoogleDriveUpload() {
+		if (googleDriveBusy || !googleDriveProvider.isConfigured()) return;
+
+		setGoogleDriveBusy(true);
+		setGoogleDriveError("");
+		setGoogleDriveSuccess("");
+
+		try {
+			// Start the OAuth popup directly from the button's user gesture.
+			const tokenRequest = googleDriveProvider.requestAccessToken();
+			const accessToken = await tokenRequest;
+			const result = await googleDriveProvider.uploadInitialWorkspace(accessToken);
+			setGoogleDriveConnection(googleDriveProvider.getConnection());
+			setGoogleDriveSuccess(
+				`Workspace uploaded to ${result.fileName} (${formatStorageBytes(result.size)}).`
+			);
+		} catch (error) {
+			console.error("Google Drive upload failed:", error);
+			setGoogleDriveError(error.message || "Could not upload the Workspace to Google Drive.");
+			setGoogleDriveConnection(googleDriveProvider.getConnection());
+		} finally {
+			setGoogleDriveBusy(false);
+		}
+	}
 
 	async function handleDeleteAllHistory() {
 		if (deletePhrase !== "I want to delete history" || deleteHistoryLoading) return;
@@ -1018,6 +1064,53 @@ function SettingsPage({
 									Local · Active
 								</span>
 							</div>
+						</div>
+
+						<div className="settings-group storage-cloud-group">
+							<div className="storage-overview-heading">
+								<div>
+									<h2>Connected Cloud Providers</h2>
+									<p>Cloud providers receive a complete copy of your Local Workspace.</p>
+								</div>
+							</div>
+							<div className="storage-cloud-provider-card">
+								<div className="storage-cloud-provider-main">
+									<span className="storage-cloud-provider-icon"><Cloud aria-hidden="true" /></span>
+									<div className="storage-cloud-provider-copy">
+										<strong>Google Drive</strong>
+										<span>Workspace backup and future two-way synchronization.</span>
+									</div>
+								</div>
+								<span className={`storage-cloud-provider-status ${googleDriveConnection?.status === "connected" ? "connected" : ""}`}>
+									<span />
+									{googleDriveConnection?.status === "connected" ? "Connected" :
+										googleDriveConnection?.status === "initial-upload-pending" ? "Upload pending" : "Not connected"}
+								</span>
+							</div>
+							{googleDriveConnection?.lastUploadedAt && (
+								<p className="storage-cloud-provider-meta">
+									Last uploaded: {new Date(googleDriveConnection.lastUploadedAt).toLocaleString()}
+								</p>
+							)}
+							{!googleDriveProvider.isConfigured() && (
+								<p className="storage-cloud-provider-help">
+									Google OAuth is not configured yet. Add VITE_GOOGLE_CLIENT_ID to the web app environment before connecting.
+								</p>
+							)}
+							{googleDriveError && <p className="settings-error">{googleDriveError}</p>}
+							{googleDriveSuccess && <p className="storage-cloud-provider-success">{googleDriveSuccess}</p>}
+							<button
+								type="button"
+								className="storage-cloud-provider-button"
+								onClick={handleGoogleDriveUpload}
+								disabled={!googleAuthReady || !googleDriveProvider.isConfigured() || googleDriveBusy}
+							>
+								{googleDriveBusy ? "Uploading Workspace..." :
+									googleDriveConnection?.status === "connected" ? "Upload Workspace Now" : "Connect & Upload Workspace"}
+							</button>
+							<p className="storage-cloud-provider-help">
+								The first connection uploads every PMM data store, including Global History and recovery records. Local data is never deleted by this upload.
+							</p>
 						</div>
 
 						<div className="settings-group storage-overview-group">
