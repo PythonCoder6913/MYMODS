@@ -4,6 +4,7 @@ import HistoryPage from "./HistoryPage";
 import { useEffect, useState } from "react";
 import {
 	ArrowRight,
+	History as HistoryIcon,
 	Brain,
 	Plus,
 	ChevronDown,
@@ -479,7 +480,7 @@ function Dashboard({
 			<section className="content-section recent-activity-section">
 				<div className="section-heading">
 					<div>
-						<h2>Recent Activity</h2>
+						<h2>History</h2>
 						<p className="muted">Your latest workspace changes.</p>
 					</div>
 				</div>
@@ -577,11 +578,14 @@ function RecentActivityCard({ onShowHistory }) {
 	return (
 		<button className="recent-activity-card" type="button" onClick={onShowHistory}>
 			<div className="recent-activity-summary">
-				<div>
-					<span className="recent-activity-label">ACTIVITY IN SELECTED PERIOD</span>
-					<strong className="recent-activity-count">
+				<div className="recent-activity-summary-main">
+					<span className="recent-activity-icon"><HistoryIcon size={20} /></span>
+					<div className="recent-activity-summary-text">
+						<span className="recent-activity-label">ACTIVITY IN SELECTED PERIOD</span>
+						<strong className="recent-activity-count">
 						{loading ? "..." : visibleHistory.length}
-					</strong>
+						</strong>
+					</div>
 				</div>
 				<span className="recent-activity-period">
 					{range === "24h" ? "Last 24 hours" :
