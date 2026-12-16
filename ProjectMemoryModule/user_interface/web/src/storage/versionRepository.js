@@ -1171,6 +1171,119 @@ export async function restoreChangeSet(changeSetId) {
 }
 
 
+/**
+ * Restores the complete workspace to a reconstructed historical version.
+ * Unlike restoring a Change Set, this replaces all active Projects, Folders,
+ * and Memories with the exact state captured by the selected version.
+ * The restoration itself is recorded as a new Change Set.
+ */
+export async function restoreWorkspaceVersion(targetVersion) {
+	const reconstructed = await reconstructWorkspaceAtVersion(targetVersion);
+	const desiredState = cloneData(reconstructed.state);
+	validateWorkspaceState(desiredState);
+
+	const database = await openMemoryDatabase();
+	const transaction = database.transaction(
+		HISTORY_TRANSACTION_STORES,
+		"readwrite"
+	);
+	const completed = transactionToPromise(transaction);
+
+	try {
+		const projectStore = transaction.objectStore(STORES.PROJECTS);
+		const folderStore = transaction.objectStore(STORES.FOLDERS);
+		const memoryStore = transaction.objectStore(STORES.MEMORIES);
+		const [currentProjects, currentFolders, currentMemories] = await Promise.all([
+			requestToPromise(projectStore.getAll()),
+			requestToPromise(folderStore.getAll()),
+			requestToPromise(memoryStore.getAll()),
+		]);
+		const currentState = {
+			projects: cloneData(currentProjects),
+			folders: cloneData(currentFolders),
+			memories: cloneData(currentMemories),
+		};
+		const restoredEvents = [];
+		const collections = [
+			{ entityType: "project", name: "projects" },
+			{ entityType: "folder", name: "folders" },
+			{ entityType: "memory", name: "memories" },
+		];
+
+		for (const { entityType, name } of collections) {
+			const beforeById = new Map(currentState[name].map((item) => [item.id, item]));
+			const afterById = new Map(desiredState[name].map((item) => [item.id, item]));
+			const ids = new Set([...beforeById.keys(), ...afterById.keys()]);
+
+			for (const id of ids) {
+				const before = beforeById.get(id) ?? null;
+				const after = afterById.get(id) ?? null;
+				if (areRecordsEqual(before, after)) continue;
+
+				restoredEvents.push(createChangeEvent({
+					entityType,
+					entityId: id,
+					action: after === null
+						? "deleted"
+						: before === null
+							? "created"
+							: entityType === "memory" &&
+								(before.folderId || "") !== (after.folderId || "")
+								? "moved"
+								: "updated",
+					projectId: after?.projectId || before?.projectId || null,
+					before,
+					after,
+				}));
+			}
+		}
+
+		if (restoredEvents.length === 0) {
+			await completed;
+			return {
+				targetVersion,
+				changeSet: null,
+				restoredEventCount: 0,
+				alreadyRestored: true,
+			};
+		}
+
+		validateWorkspaceState(desiredState);
+
+		await Promise.all([
+			requestToPromise(projectStore.clear()),
+			requestToPromise(folderStore.clear()),
+			requestToPromise(memoryStore.clear()),
+		]);
+		await Promise.all([
+			...desiredState.projects.map((item) => requestToPromise(projectStore.put(cloneData(item)))),
+			...desiredState.folders.map((item) => requestToPromise(folderStore.put(cloneData(item)))),
+			...desiredState.memories.map((item) => requestToPromise(memoryStore.put(cloneData(item)))),
+		]);
+
+		const restoredChangeSet = await appendChangeSet(
+			transaction,
+			restoredEvents,
+			{
+				description: `Restored entire workspace to Version #${targetVersion}`,
+				reason: "restore_version",
+			}
+		);
+
+		await completed;
+		return {
+			targetVersion,
+			changeSet: restoredChangeSet,
+			restoredEventCount: restoredEvents.length,
+		};
+	} catch (error) {
+		try { transaction.abort(); } catch { /* Transaction may already be inactive. */ }
+		await completed.catch(() => {});
+		throw error;
+	}
+}
+
+
 /** Delete historical records and establish a fresh baseline from live data. */
 export async function deleteAllHistory() {
 	const database = await openMemoryDatabase();
