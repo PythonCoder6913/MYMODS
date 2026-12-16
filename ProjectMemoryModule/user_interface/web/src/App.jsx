@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import "./App.css";
 import { projectRepository } from "./storage/projectRepository";
+import { getLocalStorageOverview } from "./storage/storageProvider";
 import {
 	initializeGlobalHistory,
 	getGlobalHistory,
@@ -696,6 +697,22 @@ function PlaceholderPage({ title, description }) {
 	);
 }
 
+
+function formatStorageBytes(bytes) {
+	if (!Number.isFinite(bytes)) return "Not available";
+	if (bytes < 1024) return `${bytes} B`;
+	const units = ["KB", "MB", "GB", "TB"];
+	let value = bytes / 1024;
+	let unitIndex = 0;
+
+	while (value >= 1024 && unitIndex < units.length - 1) {
+		value /= 1024;
+		unitIndex += 1;
+	}
+
+	return `${value.toFixed(value >= 100 ? 0 : 1)} ${units[unitIndex]}`;
+}
+
 function SettingsPage({
 	scope,
 	setScope,
@@ -716,6 +733,9 @@ function SettingsPage({
 	const [deletePhrase, setDeletePhrase] = useState("");
 	const [deleteHistoryLoading, setDeleteHistoryLoading] = useState(false);
 	const [deleteHistoryError, setDeleteHistoryError] = useState("");
+	const [storageOverview, setStorageOverview] = useState(null);
+	const [storageLoading, setStorageLoading] = useState(false);
+	const [storageError, setStorageError] = useState("");
 
 	useEffect(() => {
 		let active = true;
@@ -738,6 +758,31 @@ function SettingsPage({
 			active = false;
 		};
 	}, []);
+
+
+	useEffect(() => {
+		if (section !== "Storage") return undefined;
+
+		let active = true;
+		setStorageLoading(true);
+		setStorageError("");
+
+		getLocalStorageOverview()
+			.then((overview) => {
+				if (active) setStorageOverview(overview);
+			})
+			.catch((error) => {
+				console.error("Failed to inspect local storage:", error);
+				if (active) setStorageError("Could not read local storage information.");
+			})
+			.finally(() => {
+				if (active) setStorageLoading(false);
+			});
+
+		return () => {
+			active = false;
+		};
+	}, [section]);
 
 	async function handleDeleteAllHistory() {
 		if (deletePhrase !== "I want to delete history" || deleteHistoryLoading) return;
@@ -965,15 +1010,72 @@ function SettingsPage({
 							<div className="setting-row">
 								<div>
 									<strong>Current provider</strong>
-									<p>PMM uses local browser storage by default.</p>
+									<p>PMM currently stores its data in this browser using IndexedDB.</p>
 								</div>
-								<span className="settings-value">Local · Default</span>
+								<span className="storage-provider-status">
+									<span className="storage-provider-status-dot" />
+									Local · Active
+								</span>
 							</div>
 						</div>
-						<div className="settings-empty-state">
-							<HardDrive size={24} />
-							<strong>Storage management is coming next</strong>
-							<span>Provider selection, usage overview, and Manage Storage will be added here.</span>
+
+						<div className="settings-group storage-overview-group">
+							<div className="storage-overview-heading">
+								<div>
+									<h2>Storage Overview</h2>
+									<p>Usage figures are estimates supplied by your browser.</p>
+								</div>
+								<button
+									type="button"
+									className="storage-refresh-button"
+									onClick={() => setSection("Storage")}
+									disabled={storageLoading}
+									title="Refresh storage information"
+								>
+									{storageLoading ? "Checking..." : "Refresh"}
+								</button>
+							</div>
+
+							{storageLoading && !storageOverview && (
+								<p className="storage-information-message">Reading storage information...</p>
+							)}
+							{storageError && <p className="settings-error">{storageError}</p>}
+
+							{storageOverview && (
+								<div className="storage-metrics-grid">
+									<div className="storage-metric-card">
+										<span className="storage-metric-label">PMM data estimate</span>
+										<strong>{formatStorageBytes(storageOverview.pmmBytes)}</strong>
+										<small>Estimated size of records stored by PMM</small>
+									</div>
+									<div className="storage-metric-card">
+										<span className="storage-metric-label">Browser origin usage</span>
+										<strong>{formatStorageBytes(storageOverview.originUsage)}</strong>
+										<small>All site data for this origin, not PMM alone</small>
+									</div>
+									<div className="storage-metric-card">
+										<span className="storage-metric-label">Browser storage quota</span>
+										<strong>{formatStorageBytes(storageOverview.originQuota)}</strong>
+										<small>Maximum currently reported by the browser</small>
+									</div>
+								</div>
+							)}
+
+							<div className="storage-information-note">
+								<HardDrive size={16} />
+								<span>
+									{storageOverview?.isPersisted === true
+										? "The browser reports that this site's storage is persistent."
+										: storageOverview?.isPersisted === false
+											? "The browser has not granted persistent storage. It may clear site data under storage pressure."
+											: "Persistent storage status is not available in this browser."}
+								</span>
+							</div>
+							<p className="storage-measured-at">
+								{storageOverview?.measuredAt
+									? `Last checked: ${new Date(storageOverview.measuredAt).toLocaleString()}`
+									: "Storage information has not been checked yet."}
+							</p>
 						</div>
 						<section className="storage-danger-zone">
 							<div className="storage-danger-zone-copy">
