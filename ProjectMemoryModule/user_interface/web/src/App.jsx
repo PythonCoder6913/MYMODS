@@ -67,6 +67,7 @@ function App() {
 	const [totalMemories, setTotalMemories] = useState(0);
 	const [projectsExpanded, setProjectsExpanded] = useState(true);
 	const [editingProject, setEditingProject] = useState(null);
+	const [creatingProject, setCreatingProject] = useState(false);
 	const [projectForm, setProjectForm] = useState({
 		name: "",
 		description: "",
@@ -125,29 +126,33 @@ function App() {
 
 
 	async function createProject() {
-		const name = window.prompt("Enter project name:");
+		setEditingProject(null);
+		setProjectForm({ name: "", description: "" });
+		setCreatingProject(true);
+	}
 
-		if (!name?.trim()) return;
+	async function saveNewProject() {
+		if (!projectForm.name.trim()) return;
 
-		const description =
-			window.prompt("Enter project description (optional):") ?? "";
+		setProjectSaving(true);
 
 		try {
-			const project = await projectRepository.create({
-				name,
-				description,
-			});
-
+			const project = await projectRepository.create(projectForm);
 			setProjects((current) => [...current, project]);
 			setProjectsExpanded(true);
+			setCreatingProject(false);
+			setProjectForm({ name: "", description: "" });
 			openProject(project);
 		} catch (error) {
 			console.error("Failed to create project:", error);
-			window.alert("Could not create project. Please try again.");
+			window.alert(error.message || "Could not create project. Please try again.");
+		} finally {
+			setProjectSaving(false);
 		}
 	}
 
 	function editProject(project) {
+		setCreatingProject(false);
 		setEditingProject(project);
 		setProjectForm({
 			name: project.name || "",
@@ -157,6 +162,7 @@ function App() {
 
 	function cancelEditProject() {
 		setEditingProject(null);
+		setCreatingProject(false);
 		setProjectForm({
 			name: "",
 			description: "",
@@ -190,11 +196,6 @@ function App() {
 	}
 
 	async function removeProject(project) {
-		if (projects.length <= 1) {
-			window.alert("You must keep at least one project.");
-			return;
-		}
-
 		const confirmed = window.confirm(
 			`Delete "${project.name}" and all its folders and memories? This project will be recoverable from History.`
 		);
@@ -351,10 +352,10 @@ function App() {
 					/>
 				) : (
 					<div className="page-content">
-						{editingProject ? (
+						{editingProject || creatingProject ? (
 							<section className="memory-editor">
 								<div className="memory-editor-heading">
-									<h2>Edit Project</h2>
+									<h2>{creatingProject ? "Add Project" : "Edit Project"}</h2>
 
 									<button
 										className="memory-icon-button"
@@ -405,10 +406,12 @@ function App() {
 
 									<button
 										className="primary-button"
-										onClick={saveProjectChanges}
+										onClick={creatingProject ? saveNewProject : saveProjectChanges}
 										disabled={!projectForm.name.trim() || projectSaving}
 									>
-										{projectSaving ? "Saving..." : "Save Changes"}
+										{projectSaving
+											? (creatingProject ? "Creating..." : "Saving...")
+											: (creatingProject ? "Create Project" : "Save Changes")}
 									</button>
 								</div>
 							</section>
@@ -526,7 +529,21 @@ function Dashboard({
 					</div>
 				</div>
 
-				<div className="quick-grid">
+				{projects.length === 0 && (
+					<div className="empty-state project-empty-state">
+						<div className="empty-icon">
+							<Folder aria-hidden="true" />
+						</div>
+						<h2>No projects yet</h2>
+						<p>Create your first project whenever you're ready.</p>
+						<button className="primary-button" onClick={createProject}>
+							<Plus size={17} />
+							Create Project
+						</button>
+					</div>
+				)}
+
+				{projects.length > 0 && <div className="quick-grid">
 					{projects.map((project) => (
 						<button
 							className="quick-card"
@@ -551,7 +568,7 @@ function Dashboard({
 						<strong>Create Project</strong>
 						<span>Start a new workspace</span>
 					</button>
-				</div>
+				</div>}
 			</section>
 		</>
 	);
