@@ -21,7 +21,12 @@ import {
 } from "lucide-react";
 import "./App.css";
 import { projectRepository } from "./storage/projectRepository";
-import { initializeGlobalHistory } from "./storage/versionRepository";
+import {
+	initializeGlobalHistory,
+	getGlobalHistory,
+	getRecentActivityRange,
+	setRecentActivityRange,
+} from "./storage/versionRepository";
 
 function App() {
 	const [page, setPage] = useState("Dashboard");
@@ -206,13 +211,6 @@ function App() {
 						Dashboard
 					</button>
 
-					<button
-						className={`nav-item ${page === "History" ? "active" : ""}`}
-						onClick={() => navigate("History")}
-					>
-						<Activity aria-hidden="true" />
-						History
-					</button>
 
 					<p className="nav-label project-label">PROJECTS</p>
 
@@ -387,6 +385,7 @@ function App() {
 										totalMemories={totalMemories}
 										openProject={openProject}
 										createProject={createProject}
+										onShowHistory={() => navigate("History")}
 									/>
 								)}
 
@@ -438,6 +437,7 @@ function Dashboard({
 	totalMemories,
 	openProject,
 	createProject,
+	onShowHistory,
 }) {
 	return (
 		<>
@@ -475,15 +475,17 @@ function Dashboard({
 					<span>Across all projects</span>
 				</div>
 
-				<div className="stat-card">
-					<div className="stat-icon">
-						<Activity aria-hidden="true" />
-					</div>
-					<p>Recent Activity</p>
-					<h2>0</h2>
-					<span>No recent changes</span>
-				</div>
 			</div>
+
+			<section className="content-section recent-activity-section">
+				<div className="section-heading">
+					<div>
+						<h2>Recent Activity</h2>
+						<p className="muted">Your latest workspace changes.</p>
+					</div>
+				</div>
+				<RecentActivityCard onShowHistory={onShowHistory} />
+			</section>
 
 			<section className="content-section">
 				<div className="section-heading">
@@ -526,6 +528,88 @@ function Dashboard({
 	);
 }
 
+function RecentActivityCard({ onShowHistory }) {
+	const [history, setHistory] = useState([]);
+	const [range, setRange] = useState("7d");
+	const [loading, setLoading] = useState(true);
+	const [error, setError] = useState("");
+
+	useEffect(() => {
+		let active = true;
+
+		async function loadRecentActivity() {
+			try {
+				const [items, configuredRange] = await Promise.all([
+					getGlobalHistory(),
+					getRecentActivityRange(),
+				]);
+				if (!active) return;
+				setHistory(items);
+				setRange(configuredRange);
+			} catch (loadError) {
+				console.error("Failed to load Recent Activity:", loadError);
+				if (active) setError("Could not load recent activity.");
+			} finally {
+				if (active) setLoading(false);
+			}
+		}
+
+		loadRecentActivity();
+		return () => {
+			active = false;
+		};
+	}, []);
+
+	const visibleHistory = history.filter((item) => {
+		if (range === "all") return true;
+		const timestamp = new Date(item.createdAt).getTime();
+		if (!Number.isFinite(timestamp)) return false;
+		const durations = {
+			"24h": 24 * 60 * 60 * 1000,
+			"7d": 7 * 24 * 60 * 60 * 1000,
+			"30d": 30 * 24 * 60 * 60 * 1000,
+			"90d": 90 * 24 * 60 * 60 * 1000,
+		};
+		return timestamp >= Date.now() - durations[range];
+	});
+
+	const recentItems = visibleHistory.slice(0, 4);
+
+	return (
+		<button className="recent-activity-card" type="button" onClick={onShowHistory}>
+			<div className="recent-activity-summary">
+				<div>
+					<span className="recent-activity-label">ACTIVITY IN SELECTED PERIOD</span>
+					<strong className="recent-activity-count">
+						{loading ? "..." : visibleHistory.length}
+					</strong>
+				</div>
+				<span className="recent-activity-period">
+					{range === "24h" ? "Last 24 hours" :
+					 range === "7d" ? "Last 7 days" :
+					 range === "30d" ? "Last 30 days" :
+					 range === "90d" ? "Last 90 days" : "All time"}
+				</span>
+			</div>
+			<div className="recent-activity-list">
+				{loading ? (
+					<p>Loading recent changes...</p>
+				) : error ? (
+					<p>{error}</p>
+				) : recentItems.length === 0 ? (
+					<p>No activity in this period.</p>
+				) : recentItems.map((item) => (
+					<div className="recent-activity-item" key={item.id}>
+						<span>{item.description || "Workspace updated"}</span>
+						<small>{new Date(item.createdAt).toLocaleString()}</small>
+					</div>
+				))}
+			</div>
+			<span className="recent-activity-footer">Show full history <ArrowRight size={15} /></span>
+		</button>
+	);
+}
+
 function PlaceholderPage({ title, description }) {
 	return (
 		<>
@@ -559,6 +643,39 @@ function SettingsPage({
 	currentProject,
 	projects,
 }) {
+	const [recentActivityRange, setRecentActivityRangeState] = useState("7d");
+	const [rangeSaving, setRangeSaving] = useState(false);
+	const [rangeError, setRangeError] = useState("");
+
+	useEffect(() => {
+		let active = true;
+		getRecentActivityRange()
+			.then((value) => {
+				if (active) setRecentActivityRangeState(value);
+			})
+			.catch((error) => {
+				console.error("Failed to load Recent Activity setting:", error);
+				if (active) setRangeError("Could not load this setting.");
+			});
+		return () => {
+			active = false;
+		};
+	}, []);
+
+	async function updateRecentActivityRange(value) {
+		setRecentActivityRangeState(value);
+		setRangeSaving(true);
+		setRangeError("");
+		try {
+			await setRecentActivityRange(value);
+		} catch (error) {
+			console.error("Failed to save Recent Activity setting:", error);
+			setRangeError("Could not save this setting.");
+		} finally {
+			setRangeSaving(false);
+		}
+	}
+
 	return (
 		<div className="settings-layout">
 			<aside className="settings-sidebar">
@@ -653,6 +770,29 @@ function SettingsPage({
 							<option value="markdown">Markdown</option>
 						</select>
 					</div>
+				</div>
+
+				<div className="settings-group">
+					<h2>History</h2>
+					<div className="setting-row">
+						<div>
+							<strong>Recent Activity period</strong>
+							<p>Choose how far back the Dashboard activity summary looks.</p>
+						</div>
+						<select
+							className="settings-input"
+							value={recentActivityRange}
+							disabled={rangeSaving}
+							onChange={(event) => updateRecentActivityRange(event.target.value)}
+						>
+							<option value="24h">Last 24 hours</option>
+							<option value="7d">Last 7 days (default)</option>
+							<option value="30d">Last 30 days</option>
+							<option value="90d">Last 90 days</option>
+							<option value="all">All time</option>
+						</select>
+					</div>
+					{rangeError && <p className="settings-error">{rangeError}</p>}
 				</div>
 
 				<div className="settings-group">
