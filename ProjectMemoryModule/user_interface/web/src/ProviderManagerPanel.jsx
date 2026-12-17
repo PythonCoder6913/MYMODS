@@ -57,6 +57,133 @@ const EMPTY_MANIFEST = `{
   }
 }`;
 
+const SAMPLE_PROVIDER_MANIFEST = {
+	manifestVersion: 1,
+	id: "com.pmm.sample-local",
+	name: "PMM Sample Local Provider",
+	version: "1.0.0",
+	description: "A no-network demo provider for testing the PMM provider runtime.",
+	author: { name: "PMM Example" },
+	runtime: { type: "javascript", entry: "provider.js", apiVersion: "1.0" },
+	capabilities: {
+		upload: true,
+		download: true,
+		sync: false,
+		incrementalSync: false,
+		conflictDetection: false,
+		quotaReporting: false
+	},
+	permissions: {}
+};
+
+const SAMPLE_PROVIDER_SOURCE = `(() => {
+	let connected = false;
+	let lastUploadedBundle = null;
+
+	globalThis.PMMProvider = {
+		async initialize() {
+			return { name: "PMM Sample Local Provider", version: "1.0.0", message: "Demo provider initialized. No network or external account is required." };
+		},
+		async connect() {
+			connected = true;
+			return { connected: true, message: "Demo connection established in this runtime." };
+		},
+		async disconnect() {
+			connected = false;
+			return { connected: false };
+		},
+		async upload(bundle) {
+			if (!connected) throw new Error("Connect the demo provider before uploading.");
+			if (!bundle || typeof bundle !== "object") throw new Error("A valid PMM workspace bundle is required.");
+			lastUploadedBundle = bundle;
+			return { ok: true, message: "Workspace bundle received in memory. Stop/Run clears this demo copy." };
+		},
+		async download() {
+			if (!connected) throw new Error("Connect the demo provider before downloading.");
+			if (!lastUploadedBundle) throw new Error("No demo backup exists yet. Upload the workspace first.");
+			return lastUploadedBundle;
+		}
+	};
+})();`;
+
+function crc32(bytes) {
+	let crc = 0xffffffff;
+	for ( (let i = 0; i < bytes.length; i += 1) ) {
+		crc ^= bytes[i];
+		for (let bit = 0; bit < 8; bit += 1) crc = (crc >>> 1) ^ (0xedb88320 & -(crc & 1));
+	}
+	return (crc ^ 0xffffffff) >>> 0;
+}
+
+function createStoredZip(entries) {
+	const encoder = new TextEncoder();
+	const localParts = [];
+	const centralParts = [];
+	let offset = 0;
+	const write16 = (view, at, value) => view.setUint16(at, value, true);
+	const write32 = (view, at, value) => view.setUint32(at, value >>> 0, true);
+
+	for (const entry of entries) {
+		const name = encoder.encode(entry.name);
+		const data = encoder.encode(entry.content);
+		const crc = crc32(data);
+		const local = new Uint8Array(30 + name.length);
+		const localView = new DataView(local.buffer);
+		write32(localView, 0, 0x04034b50);
+		write16(localView, 4, 20);
+		write16(localView, 6, 0x0800);
+		write16(localView, 8, 0);
+		write32(localView, 14, crc);
+		write32(localView, 18, data.length);
+		write32(localView, 22, data.length);
+		write16(localView, 26, name.length);
+		local.set(name, 30);
+		localParts.push(local, data);
+
+		const central = new Uint8Array(46 + name.length);
+		const centralView = new DataView(central.buffer);
+		write32(centralView, 0, 0x02014b50);
+		write16(centralView, 4, 20);
+		write16(centralView, 6, 20);
+		write16(centralView, 8, 0x0800);
+		write16(centralView, 10, 0);
+		write32(centralView, 16, crc);
+		write32(centralView, 20, data.length);
+		write32(centralView, 24, data.length);
+		write16(centralView, 28, name.length);
+		write32(centralView, 42, offset);
+		central.set(name, 46);
+		centralParts.push(central);
+		offset += local.length + data.length;
+	}
+
+	const centralSize = centralParts.reduce((sum, part) => sum + part.length, 0);
+	const end = new Uint8Array(22);
+	const endView = new DataView(end.buffer);
+	write32(endView, 0, 0x06054b50);
+	write16(endView, 8, entries.length);
+	write16(endView, 10, entries.length);
+	write32(endView, 12, centralSize);
+	write32(endView, 16, offset);
+	return new Blob([...localParts, ...centralParts, end], { type: "application/zip" });
+}
+
+function downloadSampleProvider() {
+	const manifestText = JSON.stringify(SAMPLE_PROVIDER_MANIFEST, null, 2) + "\\n";
+	const archive = createStoredZip([
+		{ name: "manifest.json", content: manifestText },
+		{ name: "provider.js", content: SAMPLE_PROVIDER_SOURCE + "\\n" }
+	]);
+	const url = URL.createObjectURL(archive);
+	const anchor = document.createElement("a");
+	anchor.href = url;
+	anchor.download = "sample-local-provider.pmm-provider";
+	document.body.appendChild(anchor);
+	anchor.click();
+	anchor.remove();
+	URL.revokeObjectURL(url);
+}
+
 function validateManifest(manifest) {
 	if (!manifest || typeof manifest !== "object" || Array.isArray(manifest)) {
 		throw new Error("Manifest must be a JSON object.");
@@ -455,14 +582,19 @@ export default function ProviderManagerPanel() {
 					<h2>Storage Providers</h2>
 					<p>Add and manage external providers. PMM v1 starts with manual imports and no official provider catalog.</p>
 				</div>
-				<button type="button" className="provider-add-button" onClick={openInstaller}>
-					<Plus size={16} /> Add Provider
-				</button>
+				<div className="provider-heading-actions">
+					<button type="button" className="provider-sample-button" onClick={downloadSampleProvider}>
+						<ArrowDownToLine size={15} /> Download Sample
+					</button>
+					<button type="button" className="provider-add-button" onClick={openInstaller}>
+						<Plus size={16} /> Add Provider
+					</button>
+				</div>
 			</div>
 
 			<div className="provider-manager-info">
 				<ShieldCheck size={17} />
-				<span>External provider code is not executed by this preview. Imported manifests are stored locally while the sandbox runtime and permission system are being built.</span>
+				<span>Provider packages run only when you choose Run. Each provider is isolated in a sandbox and can access network or private storage only through granted permission bridges.</span>
 			</div>
 
 			{loadError && <p className="provider-message error"><AlertCircle size={15} />{loadError}</p>}
