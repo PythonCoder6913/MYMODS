@@ -69,3 +69,13 @@
 .provider-edit-button{display:grid;place-items:center;width:30px;height:30px;border:1px solid transparent;border-radius:7px;background:transparent;color:var(--muted);cursor:pointer}
 .provider-edit-button:hover{border-color:var(--accent);background:var(--accent-soft);color:var(--accent)}
 .provider-edit-button:focus-visible,.provider-remove-button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+.provider-permission-button{display:grid;place-items:center;width:30px;height:30px;border:1px solid transparent;border-radius:7px;background:transparent;color:var(--muted);cursor:pointer}
+.provider-permission-button:hover{border-color:var(--accent);background:var(--accent-soft);color:var(--accent)}
+.provider-permission-row{display:flex;align-items:flex-start;gap:10px;padding:12px;border:1px solid var(--border);border-radius:8px;background:var(--bg);cursor:pointer}
+.provider-permission-row input{margin:2px 0 0;accent-color:var(--accent)}
+.provider-permission-row span{display:flex;flex-direction:column;gap:4px}
+.provider-permission-row strong{color:var(--text);font-size:12px}
+.provider-permission-row small{color:var(--muted);font-size:10px;line-height:1.5}
+.provider-modal-footer>div{display:flex;gap:7px}
+.provider-modal-footer>div button{padding:7px 10px;border:1px solid var(--border);border-radius:7px;background:var(--surface-hover);color:var(--text);font:inherit;font-size:11px;cursor:pointer}
