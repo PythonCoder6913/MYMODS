@@ -284,7 +284,7 @@ export default function ProviderManagerPanel() {
 			setPendingManifest(null);
 			setPendingPackage(null);
 			setEditingProvider(null);
-			setMessage(editingProvider ? "Provider metadata updated." : pendingPackage ? "Provider package installed and stored locally. Its code remains disabled until the sandbox runtime is available." : "Provider manifest added to the local registry. Its code has not been installed or executed.");
+			setMessage(editingProvider ? "Provider metadata updated." : pendingPackage ? "Provider package installed and stored locally. Run it manually when you are ready." : "Provider manifest added to the local registry. Its code has not been installed or executed.");
 		} catch (saveError) {
 			setError(saveError.message || "Could not save provider manifest.");
 		} finally {
