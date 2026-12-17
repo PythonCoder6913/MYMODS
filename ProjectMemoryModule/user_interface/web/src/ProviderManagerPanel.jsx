@@ -286,6 +286,47 @@ export default function ProviderManagerPanel() {
 		}
 	}
 
+	async function toggleProviderRuntime(provider) {
+		const active = runtimeInstances.current.get(provider.id);
+		if (active) {
+			active.dispose();
+			runtimeInstances.current.delete(provider.id);
+			setRuntimeStates((current) => ({ ...current, [provider.id]: "stopped" }));
+			setMessage(provider.name + " sandbox stopped.");
+			return;
+		}
+		if (provider.runtime !== "javascript") {
+			setError("The JavaScript sandbox currently supports JavaScript providers only. WASM runtime is planned for a later version.");
+			return;
+		}
+		setRuntimeStates((current) => ({ ...current, [provider.id]: "starting" }));
+		setError("");
+		try {
+			const [packageRecord, grantedPermissions] = await Promise.all([
+				getProviderPackage(provider.id),
+				getProviderPermissions(provider.id),
+			]);
+			if (!packageRecord || packageRecord.version !== provider.version) {
+				throw new Error("The installed provider package is missing or does not match this manifest version.");
+			}
+			const runtime = createJavaScriptProviderRuntime({
+				manifest: provider.manifest,
+				files: packageRecord.files,
+				grantedPermissions,
+				permissionHandlers: createProviderPermissionHandlers(provider),
+			});
+			runtimeInstances.current.set(provider.id, runtime);
+			await runtime.initialize();
+			setRuntimeStates((current) => ({ ...current, [provider.id]: "running" }));
+			setMessage(provider.name + " initialized inside the sandbox. Direct network access and PMM database access are blocked.");
+		} catch (runtimeError) {
+			runtimeInstances.current.get(provider.id)?.dispose();
+			runtimeInstances.current.delete(provider.id);
+			setRuntimeStates((current) => ({ ...current, [provider.id]: "error" }));
+			setError(runtimeError.message || "Provider sandbox failed to initialize.");
+		}
+	}
+
 	async function openPermissions(provider) {
 		setPermissionProvider(provider);
 		setPermissionBusy(true);
