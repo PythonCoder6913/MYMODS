@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import {
 	getInstalledProviders,
+	getProviderPackage,
 	getProviderPermissions,
 	removeProviderRecord,
 	saveProviderInstallation,
@@ -24,6 +25,8 @@ import {
 	saveProviderRecord,
 } from "./storage/providerRegistry";
 import { inspectProviderArchive } from "./storage/providerPackageInstaller";
+import { createJavaScriptProviderRuntime } from "./storage/providerRuntime";
+import { createProviderPermissionHandlers } from "./storage/providerPermissionHandlers";
 import "./ProviderManagerPanel.css";
 
 const EMPTY_MANIFEST = `{
@@ -47,7 +50,7 @@ const EMPTY_MANIFEST = `{
     "quotaReporting": false
   },
   "permissions": {
-    "network": true,
+    "network": { "hosts": ["api.example.com"] },
     "storage": "provider-private"
   }
 }`;
@@ -95,6 +98,8 @@ export default function ProviderManagerPanel() {
 	const [permissionDraft, setPermissionDraft] = useState([]);
 	const [permissionBusy, setPermissionBusy] = useState(false);
 	const fileInputRef = useRef(null);
+	const runtimeInstances = useRef(new Map());
+	const [runtimeStates, setRuntimeStates] = useState({});
 
 	async function refreshProviders() {
 		setLoading(true);
@@ -110,6 +115,10 @@ export default function ProviderManagerPanel() {
 
 	useEffect(() => {
 		refreshProviders();
+		return () => {
+			for (const runtime of runtimeInstances.current.values()) runtime.dispose();
+			runtimeInstances.current.clear();
+		};
 	}, []);
 
 	function openInstaller() {
