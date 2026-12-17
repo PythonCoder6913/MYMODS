@@ -17,8 +17,10 @@ import {
 } from "lucide-react";
 import {
 	getInstalledProviders,
+	getProviderPermissions,
 	removeProviderRecord,
 	saveProviderInstallation,
+	saveProviderPermissions,
 	saveProviderRecord,
 } from "./storage/providerRegistry";
 import { inspectProviderArchive } from "./storage/providerPackageInstaller";
@@ -89,6 +91,9 @@ export default function ProviderManagerPanel() {
 	const [pendingManifest, setPendingManifest] = useState(null);
 	const [editingProvider, setEditingProvider] = useState(null);
 	const [pendingPackage, setPendingPackage] = useState(null);
+	const [permissionProvider, setPermissionProvider] = useState(null);
+	const [permissionDraft, setPermissionDraft] = useState([]);
+	const [permissionBusy, setPermissionBusy] = useState(false);
 	const fileInputRef = useRef(null);
 
 	async function refreshProviders() {
@@ -258,6 +263,40 @@ export default function ProviderManagerPanel() {
 			setError(saveError.message || "Could not save provider manifest.");
 		} finally {
 			setBusy(false);
+		}
+	}
+
+	async function openPermissions(provider) {
+		setPermissionProvider(provider);
+		setPermissionBusy(true);
+		setError("");
+		try {
+			setPermissionDraft(await getProviderPermissions(provider.id));
+		} catch (permissionError) {
+			setError(permissionError.message || "Could not load provider permissions.");
+		} finally {
+			setPermissionBusy(false);
+		}
+	}
+
+	async function savePermissions() {
+		if (!permissionProvider || permissionBusy) return;
+		const declared = Object.entries(permissionProvider.permissions || {})
+			.filter(([, value]) => value === true || (typeof value === "string" && value.length > 0))
+			.map(([name]) => name);
+		if (permissionDraft.some((permission) => !declared.includes(permission))) {
+			setError("A permission grant does not match the provider manifest.");
+			return;
+		}
+		setPermissionBusy(true);
+		try {
+			await saveProviderPermissions(permissionProvider.id, permissionDraft);
+			setMessage("Provider permissions saved. New grants apply only to future sandbox sessions.");
+			setPermissionProvider(null);
+		} catch (permissionError) {
+			setError(permissionError.message || "Could not save provider permissions.");
+		} finally {
+			setPermissionBusy(false);
 		}
 	}
 
