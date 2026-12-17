@@ -25,10 +25,7 @@ import {
 import "./App.css";
 import { projectRepository } from "./storage/projectRepository";
 import { getLocalStorageOverview } from "./storage/storageProvider";
-import { getStorageProvider } from "./storage/storageProviderManager";
-import { validateWorkspaceBundle, restoreWorkspaceBundle } from "./storage/workspaceRestore";
-
-const googleDriveProvider = getStorageProvider("google-drive");
+import ProviderManagerPanel from "./ProviderManagerPanel";
 import {
 	initializeGlobalHistory,
 	getGlobalHistory,
@@ -741,17 +738,6 @@ function SettingsPage({
 	const [storageLoading, setStorageLoading] = useState(false);
 	const [storageRefreshKey, setStorageRefreshKey] = useState(0);
 	const [storageError, setStorageError] = useState("");
-	const [googleDriveConnection, setGoogleDriveConnection] = useState(
-		() => googleDriveProvider.getConnection()
-	);
-	const [googleAuthReady, setGoogleAuthReady] = useState(false);
-	const [googleDriveBusy, setGoogleDriveBusy] = useState(false);
-	const [googleDriveError, setGoogleDriveError] = useState("");
-	const [googleDriveSuccess, setGoogleDriveSuccess] = useState("");
-	const [cloudWorkspaceBundle, setCloudWorkspaceBundle] = useState(null);
-	const [cloudWorkspacePreview, setCloudWorkspacePreview] = useState(null);
-	const [cloudRestoreDialog, setCloudRestoreDialog] = useState(false);
-	const [cloudRestoreBusy, setCloudRestoreBusy] = useState(false);
 
 	useEffect(() => {
 		let active = true;
@@ -782,19 +768,6 @@ function SettingsPage({
 		let active = true;
 		setStorageLoading(true);
 		setStorageError("");
-		setGoogleDriveConnection(googleDriveProvider.getConnection());
-		setGoogleDriveError("");
-		setGoogleDriveSuccess("");
-
-		googleDriveProvider.loadAuthorizationLibrary()
-			.then(() => {
-				if (active) setGoogleAuthReady(true);
-			})
-			.catch((error) => {
-				console.error("Could not load Google authorization:", error);
-				if (active) setGoogleDriveError(error.message);
-			});
-
 		getLocalStorageOverview()
 			.then((overview) => {
 				if (active) setStorageOverview(overview);
@@ -811,74 +784,6 @@ function SettingsPage({
 			active = false;
 		};
 	}, [section, storageRefreshKey]);
-
-	async function handleGoogleDriveUpload() {
-		if (googleDriveBusy || !googleDriveProvider.isConfigured()) return;
-
-		setGoogleDriveBusy(true);
-		setGoogleDriveError("");
-		setGoogleDriveSuccess("");
-
-		try {
-			// Start the OAuth popup directly from the button's user gesture.
-			const tokenRequest = googleDriveProvider.requestAccessToken();
-			const accessToken = await tokenRequest;
-			const result = await googleDriveProvider.uploadInitialWorkspace(accessToken);
-			setGoogleDriveConnection(googleDriveProvider.getConnection());
-			setGoogleDriveSuccess(
-				`Workspace uploaded to ${result.fileName} (${formatStorageBytes(result.size)}).`
-			);
-		} catch (error) {
-			console.error("Google Drive upload failed:", error);
-			setGoogleDriveError(error.message || "Could not upload the Workspace to Google Drive.");
-			setGoogleDriveConnection(googleDriveProvider.getConnection());
-		} finally {
-			setGoogleDriveBusy(false);
-		}
-	}
-
-	async function handleGoogleDrivePreview() {
-		if (googleDriveBusy || !googleDriveProvider.isConfigured()) return;
-		setGoogleDriveBusy(true);
-		setGoogleDriveError("");
-		setGoogleDriveSuccess("");
-		setCloudWorkspaceBundle(null);
-		setCloudWorkspacePreview(null);
-		try {
-			const tokenRequest = googleDriveProvider.requestAccessToken();
-			const accessToken = await tokenRequest;
-			const connection = googleDriveProvider.getConnection();
-			if (!connection?.fileId) throw new Error("No Google Drive Workspace backup is linked to this connection.");
-			const bundle = await googleDriveProvider.download(accessToken, connection.fileId);
-			const preview = validateWorkspaceBundle(bundle);
-			setCloudWorkspaceBundle(bundle);
-			setCloudWorkspacePreview(preview);
-			setGoogleDriveSuccess("Cloud Workspace downloaded and validated. Local data has not been changed.");
-		} catch (error) {
-			console.error("Google Drive Workspace preview failed:", error);
-			setGoogleDriveError(error.message || "Could not inspect the Cloud Workspace.");
-		} finally {
-			setGoogleDriveBusy(false);
-		}
-	}
-
-	async function handleRestoreCloudWorkspace() {
-		if (!cloudWorkspaceBundle || cloudRestoreBusy) return;
-		setCloudRestoreBusy(true);
-		setGoogleDriveError("");
-		try {
-			await restoreWorkspaceBundle(cloudWorkspaceBundle, { confirmReplace: true });
-			setCloudRestoreDialog(false);
-			setCloudWorkspaceBundle(null);
-			setCloudWorkspacePreview(null);
-			window.location.reload();
-		} catch (error) {
-			console.error("Cloud Workspace restore failed:", error);
-			setGoogleDriveError(error.message || "Could not restore the Cloud Workspace.");
-		} finally {
-			setCloudRestoreBusy(false);
-		}
-	}
 
 	async function handleDeleteAllHistory() {
 		if (deletePhrase !== "I want to delete history" || deleteHistoryLoading) return;
@@ -1115,97 +1020,7 @@ function SettingsPage({
 							</div>
 						</div>
 
-						<div className="settings-group storage-cloud-group">
-							<div className="storage-overview-heading">
-								<div>
-									<h2>Connected Cloud Providers</h2>
-									<p>Cloud providers receive a complete copy of your Local Workspace.</p>
-								</div>
-							</div>
-							<div className="storage-cloud-provider-card">
-								<div className="storage-cloud-provider-main">
-									<span className="storage-cloud-provider-icon"><Cloud aria-hidden="true" /></span>
-									<div className="storage-cloud-provider-copy">
-										<strong>Google Drive</strong>
-										<span>Workspace backup and future two-way synchronization.</span>
-									</div>
-								</div>
-								<span className={`storage-cloud-provider-status ${googleDriveConnection?.status === "connected" ? "connected" : ""}`}>
-									<span />
-									{googleDriveConnection?.status === "connected" ? "Connected" :
-										googleDriveConnection?.status === "initial-upload-pending" ? "Upload pending" : "Not connected"}
-								</span>
-							</div>
-							{googleDriveConnection?.lastUploadedAt && (
-								<p className="storage-cloud-provider-meta">
-									Last uploaded: {new Date(googleDriveConnection.lastUploadedAt).toLocaleString()}
-								</p>
-							)}
-							{!googleDriveProvider.isConfigured() && (
-								<p className="storage-cloud-provider-help">
-									Google OAuth is not configured yet. Add VITE_GOOGLE_CLIENT_ID to the web app environment before connecting.
-								</p>
-							)}
-							{googleDriveError && <p className="settings-error">{googleDriveError}</p>}
-							{googleDriveSuccess && <p className="storage-cloud-provider-success">{googleDriveSuccess}</p>}
-							<button
-								type="button"
-								className="storage-cloud-provider-button"
-								onClick={handleGoogleDriveUpload}
-								disabled={!googleAuthReady || !googleDriveProvider.isConfigured() || googleDriveBusy}
-							>
-								{googleDriveBusy ? "Uploading Workspace..." :
-									googleDriveConnection?.status === "connected" ? "Upload Workspace Now" : "Connect & Upload Workspace"}
-							</button>
-							<p className="storage-cloud-provider-help">
-								The first connection uploads every PMM data store, including Global History and recovery records. Local data is never deleted by this upload.
-							</p>
-							{googleDriveConnection?.status === "connected" && (
-								<button type="button" className="storage-cloud-provider-secondary-button" onClick={handleGoogleDrivePreview} disabled={!googleAuthReady || googleDriveBusy || cloudRestoreBusy}>
-									{googleDriveBusy ? "Downloading & validating..." : "Preview Cloud Workspace"}
-								</button>
-							)}
-							{cloudWorkspacePreview && (
-								<div className="storage-cloud-preview">
-									<div className="storage-cloud-preview-heading">
-										<strong>Cloud Workspace Preview</strong>
-										<span>Validated</span>
-									</div>
-									<p>Exported: {cloudWorkspacePreview.exportedAt ? new Date(cloudWorkspacePreview.exportedAt).toLocaleString() : "Unknown"}</p>
-									<div className="storage-cloud-preview-grid">
-										{[["Projects","projects"],["Folders","folders"],["Memories","memories"],["Legacy versions","memoryVersions"],["History snapshots","entitySnapshots"],["Change Sets","changeSets"],["Change Events","changeEvents"],["App metadata","appMeta"],["Deleted Projects","deletedProjects"]].map(([label,key]) => (
-											<div key={key}><span>{label}</span><strong>{cloudWorkspacePreview.counts[key] ?? 0}</strong></div>
-										))}
-									</div>
-									<p>This read-only preview does not change your Local Workspace.</p>
-									<button type="button" className="storage-cloud-restore-button" onClick={() => { setCloudRestorePhrase(""); setCloudRestoreDialog(true); }} disabled={cloudRestoreBusy}>Replace Local Workspace with Cloud Version</button>
-								</div>
-							)}
-							{cloudRestoreDialog && (
-								<div className="storage-modal-backdrop" role="presentation">
-									<section className="storage-cloud-restore-modal" role="dialog" aria-modal="true" aria-labelledby="cloud-restore-title">
-										<div className="storage-delete-modal-heading"><Cloud size={18} /><strong id="cloud-restore-title">Replace Local Workspace?</strong></div>
-										<p>This replaces all Local Projects, Folders, Memories, Global History, checkpoints and deleted-project recovery data with the validated Cloud copy.</p>
-										<p className="storage-cloud-restore-warning">Your current Local Workspace will be replaced. This action cannot be undone from this screen.</p>
-										<label className="storage-cloud-restore-confirm-label" htmlFor="cloud-restore-confirm">Type <strong>REPLACE LOCAL WORKSPACE</strong> to confirm</label>
-										<input
-											id="cloud-restore-confirm"
-											className="storage-cloud-restore-confirm-input"
-											type="text"
-											value={cloudRestorePhrase}
-											onChange={(event) => setCloudRestorePhrase(event.target.value)}
-											autoComplete="off"
-											spellCheck="false"
-											disabled={cloudRestoreBusy}
-										/>
-										<div className="storage-delete-modal-actions">
-											<button type="button" onClick={() => { setCloudRestoreDialog(false); setCloudRestorePhrase(""); }} disabled={cloudRestoreBusy}>Cancel</button>
-											<button type="button" onClick={handleRestoreCloudWorkspace} disabled={cloudRestoreBusy || cloudRestorePhrase !== "REPLACE LOCAL WORKSPACE"}>{cloudRestoreBusy ? "Restoring..." : "Confirm Restore"}</button>
-										</div>
-									</section>
-								</div>
-							)}
-						</div>
+						<ProviderManagerPanel />
 
 						<div className="settings-group storage-overview-group">
 							<div className="storage-overview-heading">
