@@ -27,6 +27,7 @@ import {
 import { inspectProviderArchive } from "./storage/providerPackageInstaller";
 import { createJavaScriptProviderRuntime } from "./storage/providerRuntime";
 import { createProviderPermissionHandlers } from "./storage/providerPermissionHandlers";
+import { validateAuthenticationManifest } from "./storage/providerAuthentication";
 import { createWorkspaceBundle } from "./storage/workspaceBundle";
 import { restoreWorkspaceBundle, validateWorkspaceBundle } from "./storage/workspaceRestore";
 import "./ProviderManagerPanel.css";
@@ -216,6 +217,7 @@ function validateManifest(manifest) {
 			}
 		}
 	}
+	validateAuthenticationManifest(manifest.authentication, manifest.permissions || {});
 	return manifest;
 }
 
