@@ -502,7 +502,14 @@ export default function ProviderManagerPanel() {
 		if (!pendingProviderRestore || providerRestorePhrase !== "REPLACE LOCAL WORKSPACE" || providerRestoreBusy) return;
 		setProviderRestoreBusy(true);
 		try {
-			await restoreWorkspaceBundle(pendingProviderRestore.bundle, { confirmReplace: true });
+			await restoreWorkspaceBundle(pendingProviderRestore.bundle, {
+				confirmReplace: true,
+				provider: {
+					id: pendingProviderRestore.provider.id,
+					name: pendingProviderRestore.provider.name,
+					version: pendingProviderRestore.provider.version,
+				},
+			});
 			setPendingProviderRestore(null);
 			setProviderRestorePhrase("");
 			window.location.reload();
