@@ -12,7 +12,7 @@ function createNetworkHandler(networkPermission) {
 	return async (request) => {
 		if (!hosts.length) throw new Error("The provider manifest must declare exact HTTPS network hosts.");
 		const url = new URL(request?.url);
-		if (url.protocol !== "https:" || !hosts.includes(url.hostname.toLowerCase())) {
+		if (url.protocol !== "https:" || url.username || url.password || (url.port && url.port !== "443") || !hosts.includes(url.hostname.toLowerCase())) {
 			throw new Error("Network request is outside the provider's approved HTTPS host list.");
 		}
 		const method = String(request.method || "GET").toUpperCase();
