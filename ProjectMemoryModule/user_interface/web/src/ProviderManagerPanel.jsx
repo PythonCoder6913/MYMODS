@@ -27,6 +27,8 @@ import {
 import { inspectProviderArchive } from "./storage/providerPackageInstaller";
 import { createJavaScriptProviderRuntime } from "./storage/providerRuntime";
 import { createProviderPermissionHandlers } from "./storage/providerPermissionHandlers";
+import { createWorkspaceBundle } from "./storage/workspaceBundle";
+import { restoreWorkspaceBundle, validateWorkspaceBundle } from "./storage/workspaceRestore";
 import "./ProviderManagerPanel.css";
 
 const EMPTY_MANIFEST = `{
@@ -112,6 +114,9 @@ export default function ProviderManagerPanel() {
 	const runtimeInstances = useRef(new Map());
 	const [runtimeStates, setRuntimeStates] = useState({});
 	const [connectionStates, setConnectionStates] = useState({});
+	const [pendingProviderRestore, setPendingProviderRestore] = useState(null);
+	const [providerRestorePhrase, setProviderRestorePhrase] = useState("");
+	const [providerRestoreBusy, setProviderRestoreBusy] = useState(false);
 
 	async function refreshProviders() {
 		setLoading(true);
@@ -326,6 +331,52 @@ export default function ProviderManagerPanel() {
 			runtimeInstances.current.delete(provider.id);
 			setRuntimeStates((current) => ({ ...current, [provider.id]: "error" }));
 			setError(runtimeError.message || "Provider sandbox failed to initialize.");
+		}
+	}
+
+	async function uploadWorkspaceToProvider(provider) {
+		const runtime = runtimeInstances.current.get(provider.id);
+		if (!runtime || connectionStates[provider.id] !== "connected") {
+			setError("Connect the provider before uploading the workspace.");
+			return;
+		}
+		try {
+			const bundle = await createWorkspaceBundle();
+			const result = await runtime.invoke("upload", bundle);
+			setMessage(provider.name + " accepted the workspace upload request." + (result?.message ? " " + result.message : ""));
+		} catch (uploadError) {
+			setError(uploadError.message || "Workspace upload failed.");
+		}
+	}
+
+	async function downloadWorkspaceFromProvider(provider) {
+		const runtime = runtimeInstances.current.get(provider.id);
+		if (!runtime || connectionStates[provider.id] !== "connected") {
+			setError("Connect the provider before downloading a workspace.");
+			return;
+		}
+		try {
+			const bundle = await runtime.invoke("download");
+			const preview = validateWorkspaceBundle(bundle);
+			setPendingProviderRestore({ provider, bundle, preview });
+			setProviderRestorePhrase("");
+		} catch (downloadError) {
+			setError(downloadError.message || "Workspace download failed validation.");
+		}
+	}
+
+	async function confirmProviderWorkspaceRestore() {
+		if (!pendingProviderRestore || providerRestorePhrase !== "REPLACE LOCAL WORKSPACE" || providerRestoreBusy) return;
+		setProviderRestoreBusy(true);
+		try {
+			await restoreWorkspaceBundle(pendingProviderRestore.bundle, { confirmReplace: true });
+			setPendingProviderRestore(null);
+			setProviderRestorePhrase("");
+			window.location.reload();
+		} catch (restoreError) {
+			setError(restoreError.message || "Workspace restore failed.");
+		} finally {
+			setProviderRestoreBusy(false);
 		}
 	}
 
