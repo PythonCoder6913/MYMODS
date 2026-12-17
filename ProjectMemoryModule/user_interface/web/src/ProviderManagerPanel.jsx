@@ -19,8 +19,10 @@ import {
 import {
 	getInstalledProviders,
 	removeProviderRecord,
+	saveProviderInstallation,
 	saveProviderRecord,
 } from "./storage/providerRegistry";
+import { inspectProviderArchive } from "./storage/providerPackageInstaller";
 import "./ProviderManagerPanel.css";
 
 const EMPTY_MANIFEST = `{
@@ -87,6 +89,7 @@ export default function ProviderManagerPanel() {
 	const [error, setError] = useState("");
 	const [pendingManifest, setPendingManifest] = useState(null);
 	const [editingProvider, setEditingProvider] = useState(null);
+	const [pendingPackage, setPendingPackage] = useState(null);
 	const fileInputRef = useRef(null);
 
 	async function refreshProviders() {
@@ -113,6 +116,7 @@ export default function ProviderManagerPanel() {
 		setUrlInstallMode("tracked");
 		setPendingManifest(null);
 		setEditingProvider(null);
+		setPendingPackage(null);
 		setMessage("");
 		setError("");
 	}
@@ -132,6 +136,7 @@ export default function ProviderManagerPanel() {
 		setShowInstaller(false);
 		setPendingManifest(null);
 		setEditingProvider(null);
+		setPendingPackage(null);
 		setError("");
 	}
 
@@ -161,16 +166,30 @@ export default function ProviderManagerPanel() {
 		setError("");
 		setMessage("");
 		setPendingManifest(null);
+		setPendingPackage(null);
 		try {
-			if (!file.name.toLowerCase().endsWith(".json")) {
-				throw new Error("This first preview accepts manifest.json files. Full .pmm-provider package parsing will be added with the package runtime.");
+			if (file.name.toLowerCase().endsWith(".pmm-provider")) {
+				const inspected = await inspectProviderArchive(file);
+				const parsed = validateManifest(inspected.manifest);
+				const existing = providers.find((provider) => provider.id === parsed.id);
+				if (existing && existing.version === parsed.version) {
+					throw new Error("This provider version is already registered.");
+				}
+				setPendingManifest({ manifest: parsed, source: { type: "package", name: file.name } });
+				setPendingPackage(inspected);
+				setMethod("file");
+				setMessage("Package structure, manifest, entry file and CRC checks passed. Review before installation.");
+			} else if (file.name.toLowerCase().endsWith(".json")) {
+				if (file.size > 256 * 1024) throw new Error("Manifest file exceeds the 256 KB limit.");
+				const text = await file.text();
+				setManifestText(text);
+				setMethod("manifest");
+				await inspectManifest(text, { type: "file", name: file.name });
+			} else {
+				throw new Error("Choose a .pmm-provider package or a manifest.json file.");
 			}
-			if (file.size > 256 * 1024) throw new Error("Manifest file exceeds the 256 KB limit.");
-			setManifestText(await file.text());
-			setMethod("manifest");
-			await inspectManifest(await file.text(), { type: "file", name: file.name });
 		} catch (fileError) {
-			setError(fileError.message || "Could not read the selected file.");
+			setError(fileError.message || "Could not inspect the selected file.");
 		} finally {
 			event.target.value = "";
 		}
