@@ -1,9 +1,10 @@
 const DB_NAME = "pmm-provider-registry";
-const DB_VERSION = 4;
+const DB_VERSION = 5;
 const STORE = "providers";
 const PACKAGE_STORE = "providerPackages";
 const PERMISSION_STORE = "providerPermissions";
 const PRIVATE_DATA_STORE = "providerData";
+const STAGING_STORE = "providerStaging";
 
 function openProviderDatabase() {
 	return new Promise((resolve, reject) => {
@@ -21,6 +22,9 @@ function openProviderDatabase() {
 			}
 			if (!database.objectStoreNames.contains(PRIVATE_DATA_STORE)) {
 				database.createObjectStore(PRIVATE_DATA_STORE, { keyPath: ["providerId", "key"] });
+			}
+			if (!database.objectStoreNames.contains(STAGING_STORE)) {
+				database.createObjectStore(STAGING_STORE, { keyPath: "id" });
 			}
 		};
 		request.onsuccess = () => resolve(request.result);
@@ -207,6 +211,73 @@ export async function saveProviderPermissions(providerId, granted) {
 		transaction.onabort = () => {
 			database.close();
 			reject(transaction.error || new Error("Provider permission update was aborted."));
+		};
+	});
+}
+
+
+/**
+ * Stores a candidate provider separately from the active provider.
+ * Staging is used only during a provider switch; it does not change the
+ * active provider record until migration has been verified.
+ */
+export async function saveProviderStaging(candidate) {
+	if (!candidate?.id || !candidate?.manifest || !candidate?.packageRecord) {
+		throw new Error("A complete provider candidate is required for staging.");
+	}
+	const database = await openProviderDatabase();
+	return new Promise((resolve, reject) => {
+		const transaction = database.transaction(STAGING_STORE, "readwrite");
+		transaction.objectStore(STAGING_STORE).put({
+			...candidate,
+			stagedAt: new Date().toISOString(),
+		});
+		transaction.oncomplete = () => {
+			database.close();
+			resolve(candidate);
+		};
+		transaction.onerror = () => {
+			database.close();
+			reject(transaction.error || new Error("Could not stage the replacement provider."));
+		};
+		transaction.onabort = () => {
+			database.close();
+			reject(transaction.error || new Error("Provider staging was aborted."));
+		};
+	});
+}
+
+export async function getProviderStaging(providerId) {
+	const database = await openProviderDatabase();
+	return new Promise((resolve, reject) => {
+		const transaction = database.transaction(STAGING_STORE, "readonly");
+		const request = transaction.objectStore(STAGING_STORE).get(providerId);
+		request.onsuccess = () => resolve(request.result || null);
+		request.onerror = () => reject(request.error || new Error("Could not read the staged provider."));
+		transaction.oncomplete = () => database.close();
+		transaction.onerror = () => {
+			database.close();
+			reject(transaction.error || new Error("Provider staging read failed."));
+		};
+	});
+}
+
+export async function removeProviderStaging(providerId) {
+	const database = await openProviderDatabase();
+	return new Promise((resolve, reject) => {
+		const transaction = database.transaction(STAGING_STORE, "readwrite");
+		transaction.objectStore(STAGING_STORE).delete(providerId);
+		transaction.oncomplete = () => {
+			database.close();
+			resolve();
+		};
+		transaction.onerror = () => {
+			database.close();
+			reject(transaction.error || new Error("Could not clear staged provider data."));
+		};
+		transaction.onabort = () => {
+			database.close();
+			reject(transaction.error || new Error("Clearing staged provider data was aborted."));
 		};
 	});
 }
