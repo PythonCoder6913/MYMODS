@@ -455,6 +455,11 @@ export default function ProviderManagerPanel() {
 										{runtimeStates[provider.id] === "starting" ? "Starting..." : runtimeStates[provider.id] === "running" ? "Stop" : "Run"}
 									</button>
 								)}
+								{runtimeStates[provider.id] === "running" && (
+									<button type="button" className="provider-connect-button" onClick={() => toggleProviderConnection(provider)}>
+										{connectionStates[provider.id] === "connected" ? "Disconnect" : "Connect"}
+									</button>
+								)}
 								<button type="button" className="provider-permission-button" onClick={() => openPermissions(provider)} title="Manage permissions" aria-label={"Manage permissions for " + provider.name}>
 									<ShieldCheck size={15} />
 								</button>
