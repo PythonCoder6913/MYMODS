@@ -427,6 +427,11 @@ export default function ProviderManagerPanel() {
 								</div>
 							</div>
 							<div className="provider-card-actions">
+								{provider.status === "package-installed" && provider.runtime === "javascript" && (
+									<button type="button" className="provider-run-button" onClick={() => toggleProviderRuntime(provider)} disabled={runtimeStates[provider.id] === "starting"}>
+										{runtimeStates[provider.id] === "starting" ? "Starting..." : runtimeStates[provider.id] === "running" ? "Stop" : "Run"}
+									</button>
+								)}
 								<button type="button" className="provider-permission-button" onClick={() => openPermissions(provider)} title="Manage permissions" aria-label={"Manage permissions for " + provider.name}>
 									<ShieldCheck size={15} />
 								</button>
