@@ -1,7 +1,8 @@
 const DB_NAME = "pmm-provider-registry";
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 const STORE = "providers";
 const PACKAGE_STORE = "providerPackages";
+const PERMISSION_STORE = "providerPermissions";
 
 function openProviderDatabase() {
 	return new Promise((resolve, reject) => {
@@ -13,6 +14,9 @@ function openProviderDatabase() {
 			}
 			if (!database.objectStoreNames.contains(PACKAGE_STORE)) {
 				database.createObjectStore(PACKAGE_STORE, { keyPath: "providerId" });
+			}
+			if (!database.objectStoreNames.contains(PERMISSION_STORE)) {
+				database.createObjectStore(PERMISSION_STORE, { keyPath: "providerId" });
 			}
 		};
 		request.onsuccess = () => resolve(request.result);
@@ -93,9 +97,10 @@ export async function getProviderPackage(providerId) {
 export async function removeProviderRecord(providerId) {
 	const database = await openProviderDatabase();
 	return new Promise((resolve, reject) => {
-		const transaction = database.transaction([STORE, PACKAGE_STORE], "readwrite");
+		const transaction = database.transaction([STORE, PACKAGE_STORE, PERMISSION_STORE], "readwrite");
 		transaction.objectStore(STORE).delete(providerId);
 		transaction.objectStore(PACKAGE_STORE).delete(providerId);
+		transaction.objectStore(PERMISSION_STORE).delete(providerId);
 		transaction.oncomplete = () => {
 			database.close();
 			resolve();
@@ -128,6 +133,45 @@ export async function saveProviderInstallation(record, packageRecord) {
 		transaction.onabort = () => {
 			database.close();
 			reject(transaction.error || new Error("Provider installation was rolled back."));
+		};
+	});
+}
+
+export async function getProviderPermissions(providerId) {
+	const database = await openProviderDatabase();
+	return new Promise((resolve, reject) => {
+		const transaction = database.transaction(PERMISSION_STORE, "readonly");
+		const request = transaction.objectStore(PERMISSION_STORE).get(providerId);
+		request.onsuccess = () => resolve(request.result?.granted || []);
+		request.onerror = () => reject(request.error || new Error("Could not read provider permissions."));
+		transaction.oncomplete = () => database.close();
+		transaction.onerror = () => {
+			database.close();
+			reject(transaction.error || new Error("Provider permission read failed."));
+		};
+	});
+}
+
+export async function saveProviderPermissions(providerId, granted) {
+	const database = await openProviderDatabase();
+	return new Promise((resolve, reject) => {
+		const transaction = database.transaction(PERMISSION_STORE, "readwrite");
+		transaction.objectStore(PERMISSION_STORE).put({
+			providerId,
+			granted: Array.from(new Set(granted)),
+			updatedAt: new Date().toISOString(),
+		});
+		transaction.oncomplete = () => {
+			database.close();
+			resolve(granted);
+		};
+		transaction.onerror = () => {
+			database.close();
+			reject(transaction.error || new Error("Could not save provider permissions."));
+		};
+		transaction.onabort = () => {
+			database.close();
+			reject(transaction.error || new Error("Provider permission update was aborted."));
 		};
 	});
 }
