@@ -388,6 +388,9 @@ export default function ProviderManagerPanel() {
 		setError("");
 		try {
 			const { manifest, source } = pendingManifest;
+			if (!editingProvider && providers.some((provider) => provider.id !== manifest.id)) {
+				throw new Error("PMM supports one installed Storage Provider at a time. Remove the current provider before adding another.");
+			}
 			const now = new Date().toISOString();
 			const record = {
 				...(editingProvider || {}),
@@ -433,6 +436,11 @@ export default function ProviderManagerPanel() {
 			setRuntimeStates((current) => ({ ...current, [provider.id]: "stopped" }));
 			setConnectionStates((current) => ({ ...current, [provider.id]: "disconnected" }));
 			setMessage(provider.name + " sandbox stopped.");
+			return;
+		}
+		const otherRuntime = Array.from(runtimeInstances.current.entries()).find(([providerId]) => providerId !== provider.id);
+		if (otherRuntime) {
+			setError("Only one Storage Provider can run at a time. Stop the currently running provider before starting another.");
 			return;
 		}
 		if (provider.runtime !== "javascript") {
@@ -678,6 +686,11 @@ export default function ProviderManagerPanel() {
 	async function handleRemove(provider) {
 		if (!window.confirm(`Remove ${provider.name} from the local Provider Registry?`)) return;
 		try {
+			const runtime = runtimeInstances.current.get(provider.id);
+			runtime?.dispose();
+			runtimeInstances.current.delete(provider.id);
+			setRuntimeStates((current) => ({ ...current, [provider.id]: "stopped" }));
+			setConnectionStates((current) => ({ ...current, [provider.id]: "disconnected" }));
 			await removeProviderRecord(provider.id);
 			await refreshProviders();
 			setMessage(`${provider.name} was removed from the local registry.`);
@@ -692,14 +705,14 @@ export default function ProviderManagerPanel() {
 			<div className="provider-manager-heading">
 				<div>
 					<h2>Storage Providers</h2>
-					<p>Add and manage external providers. PMM v1 starts with manual imports and no official provider catalog.</p>
+					<p>Use one Storage Provider at a time. You can replace it whenever needed; PMM does not replicate the workspace across multiple providers.</p>
 				</div>
 				<div className="provider-heading-actions">
 					<button type="button" className="provider-sample-button" onClick={downloadSampleProvider}>
 						<ArrowDownToLine size={15} /> Download Sample
 					</button>
-					<button type="button" className="provider-add-button" onClick={openInstaller}>
-						<Plus size={16} /> Add Provider
+					<button type="button" className="provider-add-button" onClick={openInstaller} disabled={providers.length > 0} title={providers.length > 0 ? "Remove the current provider before adding another." : "Add one Storage Provider"}>
+						<Plus size={16} /> {providers.length > 0 ? "Provider Installed" : "Add Provider"}
 					</button>
 				</div>
 			</div>
@@ -714,8 +727,8 @@ export default function ProviderManagerPanel() {
 			{error && !showInstaller && <p className="provider-message error"><AlertCircle size={15} />{error}</p>}
 
 			<div className="provider-list-heading">
-				<strong>Provider Registry</strong>
-				<span>{providers.length} {providers.length === 1 ? "provider" : "providers"}</span>
+				<strong>Active Storage Provider</strong>
+				<span>{providers.length === 1 ? "1 provider installed" : providers.length > 1 ? "Legacy multiple-provider setup" : "No provider installed"}</span>
 			</div>
 
 			{loading ? (
@@ -724,7 +737,7 @@ export default function ProviderManagerPanel() {
 				<div className="provider-empty">
 					<Package size={27} />
 					<strong>No providers added yet</strong>
-					<span>Import a provider manifest to begin building your own provider collection.</span>
+					<span>Install one provider to use as the PMM storage destination.</span>
 					<button type="button" className="provider-empty-action" onClick={openInstaller}>Add your first provider</button>
 				</div>
 			) : (
@@ -784,7 +797,7 @@ export default function ProviderManagerPanel() {
 							<div><Package size={19} /><strong id="provider-installer-title">{editingProvider ? `Edit ${editingProvider.name}` : "Add Storage Provider"}</strong></div>
 							<button type="button" onClick={closeInstaller} disabled={busy} aria-label="Close"><X size={18} /></button>
 						</div>
-						<p className="provider-modal-description">{editingProvider ? "Update the provider manifest and its declared capabilities or permissions." : "Import a provider manifest from your device, a remote URL, or paste its JSON directly."}</p>
+						<p className="provider-modal-description">{editingProvider ? "Update the installed provider manifest and its declared capabilities or permissions." : "Install one provider from your device, a remote URL, or a pasted JSON manifest. Remove the current provider before replacing it."}</p>
 						<div className="provider-import-tabs">
 							<button type="button" className={method === "file" ? "active" : ""} onClick={() => { setMethod("file"); setPendingManifest(null); setError(""); }}><ArrowDownToLine size={15} /> File</button>
 							<button type="button" className={method === "url" ? "active" : ""} onClick={() => { setMethod("url"); setPendingManifest(null); setError(""); }}><Link2 size={15} /> URL</button>
