@@ -1,0 +1,349 @@
+import { useEffect, useRef, useState } from "react";
+import {
+	AlertCircle,
+	ArrowDownToLine,
+	Check,
+	Cloud,
+	Code2,
+	FileJson,
+	Globe,
+	Link2,
+	Package,
+	Plus,
+	RefreshCw,
+	ShieldCheck,
+	Trash2,
+	X,
+} from "lucide-react";
+import {
+	getInstalledProviders,
+	removeProviderRecord,
+	saveProviderRecord,
+} from "./storage/providerRegistry";
+import "./ProviderManagerPanel.css";
+
+const EMPTY_MANIFEST = `{
+  "manifestVersion": 1,
+  "id": "com.example.custom-storage",
+  "name": "Custom Storage",
+  "version": "1.0.0",
+  "description": "An external PMM storage provider",
+  "author": { "name": "Example Developer" },
+  "runtime": {
+    "type": "javascript",
+    "entry": "provider.js",
+    "apiVersion": "1.0"
+  },
+  "capabilities": {
+    "upload": true,
+    "download": true,
+    "sync": false,
+    "incrementalSync": false,
+    "conflictDetection": false,
+    "quotaReporting": false
+  },
+  "permissions": {
+    "network": true,
+    "storage": "provider-private"
+  }
+}`;
+
+function validateManifest(manifest) {
+	if (!manifest || typeof manifest !== "object" || Array.isArray(manifest)) {
+		throw new Error("Manifest must be a JSON object.");
+	}
+	if (manifest.manifestVersion !== 1) throw new Error("Unsupported manifest version. Expected version 1.");
+	if (!/^[a-z0-9]+([.-][a-z0-9]+)+$/.test(manifest.id || "")) {
+		throw new Error("Provider ID must use reverse-domain format, for example com.example.provider.");
+	}
+	if (!manifest.name?.trim()) throw new Error("Provider name is required.");
+	if (!/^\d+\.\d+\.\d+([+-][0-9A-Za-z.-]+)?$/.test(manifest.version || "")) {
+		throw new Error("Provider version must use semantic versioning, for example 1.0.0.");
+	}
+	if (manifest.runtime?.type !== "javascript" && manifest.runtime?.type !== "wasm") {
+		throw new Error("Runtime must be javascript or wasm.");
+	}
+	if (!manifest.runtime?.entry || typeof manifest.runtime.entry !== "string") {
+		throw new Error("Runtime entry file is required.");
+	}
+	if (!manifest.capabilities || typeof manifest.capabilities !== "object") {
+		throw new Error("Capability declarations are required.");
+	}
+	return manifest;
+}
+
+export default function ProviderManagerPanel() {
+	const [providers, setProviders] = useState([]);
+	const [loading, setLoading] = useState(true);
+	const [loadError, setLoadError] = useState("");
+	const [showInstaller, setShowInstaller] = useState(false);
+	const [method, setMethod] = useState("manifest");
+	const [manifestText, setManifestText] = useState(EMPTY_MANIFEST);
+	const [sourceUrl, setSourceUrl] = useState("");
+	const [busy, setBusy] = useState(false);
+	const [message, setMessage] = useState("");
+	const [error, setError] = useState("");
+	const [pendingManifest, setPendingManifest] = useState(null);
+	const fileInputRef = useRef(null);
+
+	async function refreshProviders() {
+		setLoading(true);
+		setLoadError("");
+		try {
+			setProviders(await getInstalledProviders());
+		} catch (loadFailure) {
+			setLoadError(loadFailure.message || "Could not load Provider Registry.");
+		} finally {
+			setLoading(false);
+		}
+	}
+
+	useEffect(() => {
+		refreshProviders();
+	}, []);
+
+	function openInstaller() {
+		setShowInstaller(true);
+		setMethod("manifest");
+		setManifestText(EMPTY_MANIFEST);
+		setSourceUrl("");
+		setPendingManifest(null);
+		setMessage("");
+		setError("");
+	}
+
+	function closeInstaller() {
+		if (busy) return;
+		setShowInstaller(false);
+		setPendingManifest(null);
+		setError("");
+	}
+
+	async function inspectManifest(text, source) {
+		setError("");
+		setMessage("");
+		setPendingManifest(null);
+		try {
+			const parsed = validateManifest(JSON.parse(text));
+			const existing = providers.find((provider) => provider.id === parsed.id);
+			if (existing && existing.version === parsed.version) {
+				throw new Error("This provider version is already registered.");
+			}
+			setPendingManifest({ manifest: parsed, source });
+			setMessage("Manifest is valid. Review the details before adding it.");
+		} catch (validationError) {
+			setError(validationError.message || "Invalid provider manifest.");
+		}
+	}
+
+	async function handleFileImport(event) {
+		const file = event.target.files?.[0];
+		if (!file) return;
+		setError("");
+		setMessage("");
+		setPendingManifest(null);
+		try {
+			if (!file.name.toLowerCase().endsWith(".json")) {
+				throw new Error("This first preview accepts manifest.json files. Full .pmm-provider package parsing will be added with the package runtime.");
+			}
+			if (file.size > 256 * 1024) throw new Error("Manifest file exceeds the 256 KB limit.");
+			setManifestText(await file.text());
+			setMethod("manifest");
+			await inspectManifest(await file.text(), { type: "file", name: file.name });
+		} catch (fileError) {
+			setError(fileError.message || "Could not read the selected file.");
+		} finally {
+			event.target.value = "";
+		}
+	}
+
+	async function handleUrlImport() {
+		if (!sourceUrl.trim() || busy) return;
+		setBusy(true);
+		setError("");
+		setMessage("");
+		setPendingManifest(null);
+		try {
+			const parsedUrl = new URL(sourceUrl.trim());
+			if (parsedUrl.protocol !== "https:") throw new Error("Provider manifest URLs must use HTTPS.");
+			const response = await fetch(parsedUrl.href, { headers: { Accept: "application/json" } });
+			if (!response.ok) throw new Error(`Manifest request failed (HTTP ${response.status}).`);
+			const text = await response.text();
+			if (text.length > 256 * 1024) throw new Error("Manifest exceeds the 256 KB limit.");
+			setManifestText(text);
+			await inspectManifest(text, { type: "url", url: parsedUrl.href });
+		} catch (urlError) {
+			setError(urlError.message || "Could not fetch the provider manifest.");
+		} finally {
+			setBusy(false);
+		}
+	}
+
+	async function confirmAddProvider() {
+		if (!pendingManifest || busy) return;
+		setBusy(true);
+		setError("");
+		try {
+			const { manifest, source } = pendingManifest;
+			const record = {
+				id: manifest.id,
+				name: manifest.name,
+				description: manifest.description || "",
+				version: manifest.version,
+				author: manifest.author?.name || "Unknown",
+				runtime: manifest.runtime.type,
+				capabilities: manifest.capabilities,
+				permissions: manifest.permissions || {},
+				manifest,
+				source,
+				status: "manifest-imported",
+				installedAt: new Date().toISOString(),
+				updatedAt: new Date().toISOString(),
+			};
+			await saveProviderRecord(record);
+			await refreshProviders();
+			setPendingManifest(null);
+			setMessage("Provider manifest added to the local registry. Its code has not been installed or executed.");
+		} catch (saveError) {
+			setError(saveError.message || "Could not save provider manifest.");
+		} finally {
+			setBusy(false);
+		}
+	}
+
+	async function handleRemove(provider) {
+		if (!window.confirm(`Remove ${provider.name} from the local Provider Registry?`)) return;
+		try {
+			await removeProviderRecord(provider.id);
+			await refreshProviders();
+			setMessage(`${provider.name} was removed from the local registry.`);
+			setError("");
+		} catch (removeError) {
+			setError(removeError.message || "Could not remove provider.");
+		}
+	}
+
+	return (
+		<div className="provider-manager">
+			<div className="provider-manager-heading">
+				<div>
+					<h2>Storage Providers</h2>
+					<p>Add and manage external providers. PMM v1 starts with manual imports and no official provider catalog.</p>
+				</div>
+				<button type="button" className="provider-add-button" onClick={openInstaller}>
+					<Plus size={16} /> Add Provider
+				</button>
+			</div>
+
+			<div className="provider-manager-info">
+				<ShieldCheck size={17} />
+				<span>External provider code is not executed by this preview. Imported manifests are stored locally while the sandbox runtime and permission system are being built.</span>
+			</div>
+
+			{loadError && <p className="provider-message error"><AlertCircle size={15} />{loadError}</p>}
+			{message && <p className="provider-message success"><Check size={15} />{message}</p>}
+			{error && !showInstaller && <p className="provider-message error"><AlertCircle size={15} />{error}</p>}
+
+			<div className="provider-list-heading">
+				<strong>Installed & imported</strong>
+				<span>{providers.length} {providers.length === 1 ? "provider" : "providers"}</span>
+			</div>
+
+			{loading ? (
+				<div className="provider-empty"><RefreshCw size={20} /><span>Loading Provider Registry...</span></div>
+			) : providers.length === 0 ? (
+				<div className="provider-empty">
+					<Package size={27} />
+					<strong>No providers added yet</strong>
+					<span>Import a provider manifest to begin building your own provider collection.</span>
+					<button type="button" className="provider-empty-action" onClick={openInstaller}>Add your first provider</button>
+				</div>
+			) : (
+				<div className="provider-cards">
+					{providers.map((provider) => (
+						<article className="provider-card" key={provider.id}>
+							<div className="provider-card-icon"><Cloud size={19} /></div>
+							<div className="provider-card-main">
+								<div className="provider-card-title">
+									<strong>{provider.name}</strong>
+									<span className="provider-state">{provider.status === "manifest-imported" ? "Manifest imported" : provider.status}</span>
+								</div>
+								<p>{provider.description || "No description provided."}</p>
+								<div className="provider-card-meta">
+									<span>{provider.id}</span>
+									<span>v{provider.version}</span>
+									<span>{provider.runtime.toUpperCase()}</span>
+									<span>{provider.source?.type === "url" ? "Update source linked" : "Local source"}</span>
+								</div>
+							</div>
+							<button type="button" className="provider-remove-button" onClick={() => handleRemove(provider)} title="Remove provider" aria-label={`Remove ${provider.name}`}>
+								<Trash2 size={16} />
+							</button>
+						</article>
+					))}
+				</div>
+			)}
+
+			{showInstaller && (
+				<div className="provider-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) closeInstaller(); }}>
+					<section className="provider-installer-modal" role="dialog" aria-modal="true" aria-labelledby="provider-installer-title">
+						<div className="provider-modal-heading">
+							<div><Package size={19} /><strong id="provider-installer-title">Add Storage Provider</strong></div>
+							<button type="button" onClick={closeInstaller} disabled={busy} aria-label="Close"><X size={18} /></button>
+						</div>
+						<p className="provider-modal-description">Import a provider manifest from your device, a remote URL, or paste its JSON directly.</p>
+						<div className="provider-import-tabs">
+							<button type="button" className={method === "file" ? "active" : ""} onClick={() => { setMethod("file"); setPendingManifest(null); setError(""); }}><ArrowDownToLine size={15} /> File</button>
+							<button type="button" className={method === "url" ? "active" : ""} onClick={() => { setMethod("url"); setPendingManifest(null); setError(""); }}><Link2 size={15} /> URL</button>
+							<button type="button" className={method === "manifest" ? "active" : ""} onClick={() => { setMethod("manifest"); setPendingManifest(null); setError(""); }}><Code2 size={15} /> Manifest</button>
+						</div>
+
+						{method === "file" && (
+							<div className="provider-import-panel">
+								<input ref={fileInputRef} type="file" accept=".json,application/json" onChange={handleFileImport} />
+								<p>Choose a manifest.json file (maximum 256 KB). Full .pmm-provider ZIP package installation is a later runtime milestone.</p>
+							</div>
+						)}
+						{method === "url" && (
+							<div className="provider-import-panel">
+								<label htmlFor="provider-source-url">Manifest URL (HTTPS)</label>
+								<div className="provider-url-row">
+									<input id="provider-source-url" type="url" value={sourceUrl} onChange={(event) => setSourceUrl(event.target.value)} placeholder="https://example.com/provider/manifest.json" />
+									<button type="button" onClick={handleUrlImport} disabled={!sourceUrl.trim() || busy}>{busy ? "Fetching..." : "Fetch"}</button>
+								</div>
+								<p>Only the manifest is fetched in this preview. The remote URL is retained as the provider's update source metadata.</p>
+							</div>
+						)}
+						{method === "manifest" && (
+							<div className="provider-import-panel">
+								<label htmlFor="provider-manifest-json">Provider manifest (JSON)</label>
+								<textarea id="provider-manifest-json" value={manifestText} onChange={(event) => { setManifestText(event.target.value); setPendingManifest(null); }} rows={12} spellCheck="false" />
+								<button type="button" className="provider-validate-button" onClick={() => inspectManifest(manifestText, { type: "manual" })}>Validate Manifest</button>
+							</div>
+						)}
+
+						{error && <p className="provider-message error"><AlertCircle size={15} />{error}</p>}
+						{message && <p className="provider-message success"><Check size={15} />{message}</p>}
+						{pendingManifest && (
+							<div className="provider-review">
+								<strong>Manifest review</strong>
+								<div><span>Name</span><b>{pendingManifest.manifest.name}</b></div>
+								<div><span>Provider ID</span><b>{pendingManifest.manifest.id}</b></div>
+								<div><span>Version</span><b>{pendingManifest.manifest.version}</b></div>
+								<div><span>Runtime</span><b>{pendingManifest.manifest.runtime.type.toUpperCase()}</b></div>
+								<div><span>Capabilities</span><b>{Object.entries(pendingManifest.manifest.capabilities).filter(([, enabled]) => enabled === true).map(([key]) => key).join(", ") || "None declared"}</b></div>
+								<div><span>Source</span><b>{pendingManifest.source.type === "url" ? "Remote URL" : pendingManifest.source.type === "file" ? pendingManifest.source.name : "Manual"}</b></div>
+								<p><AlertCircle size={14} /> This registers metadata only. No provider code is downloaded, installed, or executed yet.</p>
+								<button type="button" className="provider-confirm-button" onClick={confirmAddProvider} disabled={busy}>{busy ? "Saving..." : "Add to Provider Registry"}</button>
+							</div>
+						)}
+						<div className="provider-modal-footer">
+							<span><Globe size={14} /> HTTPS sources only</span>
+							<button type="button" onClick={closeInstaller} disabled={busy}>Close</button>
+						</div>
+					</section>
+				</div>
+			)}
+		</div>
+	);
+}
