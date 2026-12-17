@@ -17,7 +17,6 @@ import {
 	UserRound,
 	Info,
 	HardDrive,
-	Cloud,
 	Pencil,
 	Trash2,
 	X,
