@@ -443,6 +443,10 @@ export default function ProviderManagerPanel() {
 			setError("Only one Storage Provider can run at a time. Stop the currently running provider before starting another.");
 			return;
 		}
+		if (providers.length > 1) {
+			setError("This browser contains multiple providers from an older PMM setup. Remove all but one provider before running Storage.");
+			return;
+		}
 		if (provider.runtime !== "javascript") {
 			setError("The JavaScript sandbox currently supports JavaScript providers only. WASM runtime is planned for a later version.");
 			return;
@@ -723,6 +727,7 @@ export default function ProviderManagerPanel() {
 			</div>
 
 			{loadError && <p className="provider-message error"><AlertCircle size={15} />{loadError}</p>}
+			{providers.length > 1 && <p className="provider-message error"><AlertCircle size={15} />This browser has multiple providers from an older setup. Remove all but one before using Storage. Existing provider records are kept until you remove them.</p>}
 			{message && <p className="provider-message success"><Check size={15} />{message}</p>}
 			{error && !showInstaller && <p className="provider-message error"><AlertCircle size={15} />{error}</p>}
 
