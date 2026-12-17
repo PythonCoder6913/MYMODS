@@ -247,7 +247,10 @@ export async function appendChangeSet(
 	events,
 	options = {}
 ) {
-	if (!Array.isArray(events) || events.length === 0) {
+	if (!Array.isArray(events)) {
+		throw new Error("Change Set events must be an array.");
+	}
+	if (events.length === 0 && options.allowEmpty !== true) {
 		return null;
 	}
 
@@ -309,6 +312,7 @@ export async function appendChangeSet(
 		projectId: options.projectId || null,
 		description: options.description || "",
 		reason: options.reason || "user_action",
+		provider: options.provider ? cloneData(options.provider) : null,
 		eventCount: events.length,
 		createdAt,
 	};
@@ -362,6 +366,32 @@ export async function appendChangeSet(
 		);
 	}
 
+	return changeSet;
+}
+
+/**
+ * Records a provider Pull as a new history boundary.
+ * The Change Set captures the entity-level differences, while a full
+ * checkpoint at the same version starts a new reconstruction segment.
+ */
+export async function appendWorkspaceReplacementChangeSet(transaction, events, provider) {
+	const providerInfo = {
+		id: String(provider?.id || "unknown-provider"),
+		name: String(provider?.name || "Unknown Provider"),
+		version: String(provider?.version || "unknown"),
+	};
+	const changeSet = await appendChangeSet(transaction, events, {
+		description: `Pulled workspace from ${providerInfo.name} (${providerInfo.version})`,
+		reason: "provider_pull",
+		provider: providerInfo,
+		allowEmpty: true,
+	});
+	const state = await getWorkspaceState(transaction);
+	await requestToPromise(
+		transaction.objectStore(STORES.ENTITY_SNAPSHOTS).put(
+			createWorkspaceSnapshot(changeSet.globalVersion, state, "provider_pull_boundary")
+		)
+	);
 	return changeSet;
 }
 
