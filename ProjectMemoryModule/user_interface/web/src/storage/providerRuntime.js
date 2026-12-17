@@ -1,64 +1,73 @@
 const DEFAULT_TIMEOUT = 10000;
 
-function escapeScriptEndings(source) {
-	return source.replace(/<\/script/gi, "<\\/script");
-}
-
 function buildSandboxDocument(source, token, apiVersion) {
-	const safeSource = escapeScriptEndings(source);
+	const workerBootstrap = [
+		"(() => {",
+		"  const pending = new Map();",
+		"  let nextId = 1;",
+		"  const send = (message) => self.postMessage(message);",
+		"  const request = (permission, payload) => new Promise((resolve, reject) => {",
+		"    const id = nextId++;",
+		"    pending.set(id, { resolve, reject });",
+		"    send({ type: 'permission-request', id, permission, payload });",
+		"  });",
+		"  const context = Object.freeze({ apiVersion: " + JSON.stringify(apiVersion) + ", request });",
+		"  self.addEventListener('message', async (event) => {",
+		"    const message = event.data || {};",
+		"    if (message.type === 'dispose') { self.close(); return; }",
+		"    if (message.type === 'permission-result') {",
+		"      const task = pending.get(message.id);",
+		"      if (!task) return;",
+		"      pending.delete(message.id);",
+		"      if (message.ok) task.resolve(message.result);",
+		"      else task.reject(new Error(message.error || 'Permission request failed.'));",
+		"      return;",
+		"    }",
+		"    if (message.type !== 'provider-call') return;",
+		"    try {",
+		"      const provider = globalThis.PMMProvider;",
+		"      if (!provider || typeof provider[message.method] !== 'function') throw new Error('Provider method is not implemented: ' + message.method);",
+		"      const result = await provider[message.method](...(message.args || []), context);",
+		"      send({ type: 'provider-result', id: message.id, ok: true, result });",
+		"    } catch (error) {",
+		"      send({ type: 'provider-result', id: message.id, ok: false, error: String(error && error.message || error) });",
+		"    }",
+		"  });",
+		"  if (!globalThis.PMMProvider || typeof globalThis.PMMProvider !== 'object') {",
+		"    send({ type: 'runtime-error', error: 'provider.js must assign an object to globalThis.PMMProvider.' });",
+		"    return;",
+		"  }",
+		"  send({ type: 'runtime-ready' });",
+		"})();",
+	].join("\n");
+	const workerSource = source + "\n" + workerBootstrap;
+	const serializedWorkerSource = JSON.stringify(workerSource).replace(/<\/script/gi, "<\\/script");
 	const bootstrap = `
 (() => {
 	const token = ${JSON.stringify(token)};
-	const pending = new Map();
-	let nextId = 1;
-	const provider = globalThis.PMMProvider;
-	const send = (message) => parent.postMessage({ ...message, token }, "*");
-	const request = (permission, payload) => {
-		const id = nextId++;
-		return new Promise((resolve, reject) => {
-			pending.set(id, { resolve, reject });
-			send({ type: "permission-request", id, permission, payload });
-		});
-	};
-	const context = Object.freeze({
-		apiVersion: ${JSON.stringify(apiVersion)},
-		request,
-	});
-	window.addEventListener("message", async (event) => {
+	const workerSource = ${serializedWorkerSource};
+	const workerUrl = URL.createObjectURL(new Blob([workerSource], { type: "text/javascript" }));
+	const worker = new Worker(workerUrl);
+	const sendToParent = (message) => parent.postMessage({ ...message, token }, "*");
+	worker.onmessage = (event) => sendToParent(event.data || {});
+	worker.onerror = (event) => sendToParent({ type: "runtime-error", error: event.message || "Provider worker failed." });
+	window.addEventListener("message", (event) => {
 		if (event.source !== parent || event.data?.token !== token) return;
-		const message = event.data;
-		if (message.type === "permission-result") {
-			const task = pending.get(message.id);
-			if (!task) return;
-			pending.delete(message.id);
-			if (message.ok) task.resolve(message.result);
-			else task.reject(new Error(message.error || "Provider permission request failed."));
+		if (event.data.type === "dispose") {
+			worker.terminate();
+			URL.revokeObjectURL(workerUrl);
 			return;
 		}
-		if (message.type !== "provider-call") return;
-		try {
-			if (!provider || typeof provider[message.method] !== "function") {
-				throw new Error("Provider method is not implemented: " + message.method);
-			}
-			const result = await provider[message.method](...(message.args || []), context);
-			send({ type: "provider-result", id: message.id, ok: true, result });
-		} catch (error) {
-			send({ type: "provider-result", id: message.id, ok: false, error: String(error?.message || error) });
-		}
+		worker.postMessage(event.data);
 	});
-	if (!provider || typeof provider !== "object") {
-		send({ type: "runtime-error", error: "provider.js must assign an object to globalThis.PMMProvider." });
-		return;
-	}
-	send({ type: "runtime-ready" });
 })();
 `;
-	return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; connect-src 'none'; img-src data: blob:; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'; object-src 'none'"></head><body><script>${safeSource}</script><script>${bootstrap}</script></body></html>`;
+	return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; worker-src blob:; connect-src 'none'; img-src data: blob:; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'; object-src 'none'"></head><body><script>${bootstrap}</script></body></html>`;
 }
 
 /**
- * Runs untrusted provider JavaScript inside an opaque-origin sandboxed iframe.
- * The provider receives only the explicit RPC bridge and granted permission handlers.
+ * Runs provider code in a dedicated Worker owned by an opaque-origin sandboxed iframe.
+ * The provider has no DOM, direct network, or direct PMM database access.
  */
 export function createJavaScriptProviderRuntime({
 	manifest,
@@ -178,6 +187,7 @@ export function createJavaScriptProviderRuntime({
 			if (disposed) return;
 			disposed = true;
 			clearTimeout(readyTimer);
+			try { post({ type: "dispose" }); } catch {}
 			rejectPending(new Error("Provider runtime was disposed."));
 			readyTask?.reject(new Error("Provider runtime was disposed."));
 			window.removeEventListener("message", onMessage);
