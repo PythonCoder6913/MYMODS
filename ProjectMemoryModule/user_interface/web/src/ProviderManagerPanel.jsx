@@ -80,6 +80,7 @@ export default function ProviderManagerPanel() {
 	const [method, setMethod] = useState("manifest");
 	const [manifestText, setManifestText] = useState(EMPTY_MANIFEST);
 	const [sourceUrl, setSourceUrl] = useState("");
+	const [urlInstallMode, setUrlInstallMode] = useState("tracked");
 	const [busy, setBusy] = useState(false);
 	const [message, setMessage] = useState("");
 	const [error, setError] = useState("");
@@ -107,6 +108,7 @@ export default function ProviderManagerPanel() {
 		setMethod("manifest");
 		setManifestText(EMPTY_MANIFEST);
 		setSourceUrl("");
+		setUrlInstallMode("tracked");
 		setPendingManifest(null);
 		setMessage("");
 		setError("");
@@ -171,7 +173,7 @@ export default function ProviderManagerPanel() {
 			const text = await response.text();
 			if (text.length > 256 * 1024) throw new Error("Manifest exceeds the 256 KB limit.");
 			setManifestText(text);
-			await inspectManifest(text, { type: "url", url: parsedUrl.href });
+			await inspectManifest(text, { type: "url", url: urlInstallMode === "tracked" ? parsedUrl.href : null, updateTracking: urlInstallMode === "tracked" });
 		} catch (urlError) {
 			setError(urlError.message || "Could not fetch the provider manifest.");
 		} finally {
@@ -245,7 +247,7 @@ export default function ProviderManagerPanel() {
 			{error && !showInstaller && <p className="provider-message error"><AlertCircle size={15} />{error}</p>}
 
 			<div className="provider-list-heading">
-				<strong>Installed & imported</strong>
+				<strong>Provider Registry</strong>
 				<span>{providers.length} {providers.length === 1 ? "provider" : "providers"}</span>
 			</div>
 
@@ -273,7 +275,7 @@ export default function ProviderManagerPanel() {
 									<span>{provider.id}</span>
 									<span>v{provider.version}</span>
 									<span>{provider.runtime.toUpperCase()}</span>
-									<span>{provider.source?.type === "url" ? "Update source linked" : "Local source"}</span>
+									<span>{provider.source?.type === "url" && provider.source?.url ? "Update source linked" : "Local metadata"}</span>
 								</div>
 							</div>
 							<button type="button" className="provider-remove-button" onClick={() => handleRemove(provider)} title="Remove provider" aria-label={`Remove ${provider.name}`}>
@@ -311,7 +313,7 @@ export default function ProviderManagerPanel() {
 									<input id="provider-source-url" type="url" value={sourceUrl} onChange={(event) => setSourceUrl(event.target.value)} placeholder="https://example.com/provider/manifest.json" />
 									<button type="button" onClick={handleUrlImport} disabled={!sourceUrl.trim() || busy}>{busy ? "Fetching..." : "Fetch"}</button>
 								</div>
-								<p>Only the manifest is fetched in this preview. The remote URL is retained as the provider's update source metadata.</p>
+								<div className="provider-url-mode"><label><input type="radio" name="provider-url-mode" checked={urlInstallMode === "local"} onChange={() => setUrlInstallMode("local")} /> Download & add locally</label><label><input type="radio" name="provider-url-mode" checked={urlInstallMode === "tracked"} onChange={() => setUrlInstallMode("tracked")} /> Keep update source</label></div><p>Only the manifest is fetched in this preview. No code is downloaded or executed.</p>
 							</div>
 						)}
 						{method === "manifest" && (
@@ -332,7 +334,7 @@ export default function ProviderManagerPanel() {
 								<div><span>Version</span><b>{pendingManifest.manifest.version}</b></div>
 								<div><span>Runtime</span><b>{pendingManifest.manifest.runtime.type.toUpperCase()}</b></div>
 								<div><span>Capabilities</span><b>{Object.entries(pendingManifest.manifest.capabilities).filter(([, enabled]) => enabled === true).map(([key]) => key).join(", ") || "None declared"}</b></div>
-								<div><span>Source</span><b>{pendingManifest.source.type === "url" ? "Remote URL" : pendingManifest.source.type === "file" ? pendingManifest.source.name : "Manual"}</b></div>
+								<div><span>Source</span><b>{pendingManifest.source.type === "url" ? (pendingManifest.source.updateTracking ? "Remote URL, tracked" : "Remote URL, one-time") : pendingManifest.source.type === "file" ? pendingManifest.source.name : "Manual"}</b></div>
 								<p><AlertCircle size={14} /> This registers metadata only. No provider code is downloaded, installed, or executed yet.</p>
 								<button type="button" className="provider-confirm-button" onClick={confirmAddProvider} disabled={busy}>{busy ? "Saving..." : "Add to Provider Registry"}</button>
 							</div>
