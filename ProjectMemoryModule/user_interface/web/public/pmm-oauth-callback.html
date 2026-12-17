@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>PMM Authentication</title>
+	<style>
+		body { font: 15px system-ui, sans-serif; margin: 0; min-height: 100vh; display: grid; place-items: center; background: #111827; color: #f9fafb; }
+		main { max-width: 440px; padding: 28px; text-align: center; }
+	</style>
+</head>
+<body>
+	<main>
+		<h1>Returning to PMM…</h1>
+		<p id="status">Completing the sign-in handoff.</p>
+	</main>
+	<script>
+		(() => {
+			const status = document.getElementById("status");
+			if (!window.opener || window.opener.closed) {
+				status.textContent = "The PMM window is unavailable. Close this tab and try connecting again.";
+				return;
+			}
+			const params = new URLSearchParams(window.location.search);
+			const message = {
+				type: "pmm-oauth-callback",
+				code: params.get("code"),
+				state: params.get("state"),
+				error: params.get("error"),
+				errorDescription: params.get("error_description")
+			};
+			window.opener.postMessage(message, window.location.origin);
+			status.textContent = "Sign-in response sent. This window should close automatically.";
+			window.close();
+		})();
+	</script>
+</body>
+</html>
