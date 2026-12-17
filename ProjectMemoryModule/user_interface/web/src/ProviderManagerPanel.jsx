@@ -5,7 +5,6 @@ import {
 	Check,
 	Cloud,
 	Code2,
-	FileJson,
 	Globe,
 	Link2,
 	Package,
@@ -90,7 +89,6 @@ export default function ProviderManagerPanel() {
 	const [pendingManifest, setPendingManifest] = useState(null);
 	const [editingProvider, setEditingProvider] = useState(null);
 	const [pendingPackage, setPendingPackage] = useState(null);
-	const [pendingPackage, setPendingPackage] = useState(null);
 	const fileInputRef = useRef(null);
 
 	async function refreshProviders() {
@@ -128,6 +126,7 @@ export default function ProviderManagerPanel() {
 		setEditingProvider(provider);
 		setManifestText(JSON.stringify(provider.manifest, null, 2));
 		setPendingManifest(null);
+		setPendingPackage(null);
 		setMessage("");
 		setError("");
 	}
@@ -142,6 +141,7 @@ export default function ProviderManagerPanel() {
 	}
 
 	async function inspectManifest(text, source) {
+		setPendingPackage(null);
 		setError("");
 		setMessage("");
 		setPendingManifest(null);
