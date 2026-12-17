@@ -512,6 +512,12 @@ export default function ProviderManagerPanel() {
 										{connectionStates[provider.id] === "connected" ? "Disconnect" : "Connect"}
 									</button>
 								)}
+								{runtimeStates[provider.id] === "running" && connectionStates[provider.id] === "connected" && provider.manifest.capabilities?.upload === true && (
+									<button type="button" className="provider-connect-button" onClick={() => uploadWorkspaceToProvider(provider)}>Upload</button>
+								)}
+								{runtimeStates[provider.id] === "running" && connectionStates[provider.id] === "connected" && provider.manifest.capabilities?.download === true && (
+									<button type="button" className="provider-connect-button" onClick={() => downloadWorkspaceFromProvider(provider)}>Download</button>
+								)}
 								<button type="button" className="provider-permission-button" onClick={() => openPermissions(provider)} title="Manage permissions" aria-label={"Manage permissions for " + provider.name}>
 									<ShieldCheck size={15} />
 								</button>
