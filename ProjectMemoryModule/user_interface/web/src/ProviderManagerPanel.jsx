@@ -76,6 +76,17 @@ function validateManifest(manifest) {
 	if (!manifest.capabilities || typeof manifest.capabilities !== "object") {
 		throw new Error("Capability declarations are required.");
 	}
+	if (manifest.permissions?.network !== undefined && manifest.permissions.network !== false) {
+		const hosts = manifest.permissions.network?.hosts;
+		if (!Array.isArray(hosts) || hosts.length === 0 || hosts.length > 20) {
+			throw new Error("Network permission must declare 1 to 20 exact HTTPS hostnames.");
+		}
+		for (const host of hosts) {
+			if (typeof host !== "string" || !/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$/i.test(host)) {
+				throw new Error("Invalid network hostname in permissions: " + host);
+			}
+		}
+	}
 	return manifest;
 }
 
