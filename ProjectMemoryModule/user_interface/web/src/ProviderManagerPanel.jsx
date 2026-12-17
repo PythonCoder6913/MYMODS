@@ -97,7 +97,7 @@ export default function ProviderManagerPanel() {
 	const [loading, setLoading] = useState(true);
 	const [loadError, setLoadError] = useState("");
 	const [showInstaller, setShowInstaller] = useState(false);
-	const [method, setMethod] = useState("manifest");
+	const [method, setMethod] = useState("file");
 	const [manifestText, setManifestText] = useState(EMPTY_MANIFEST);
 	const [sourceUrl, setSourceUrl] = useState("");
 	const [urlInstallMode, setUrlInstallMode] = useState("tracked");
@@ -140,7 +140,7 @@ export default function ProviderManagerPanel() {
 
 	function openInstaller() {
 		setShowInstaller(true);
-		setMethod("manifest");
+		setMethod("file");
 		setManifestText(EMPTY_MANIFEST);
 		setSourceUrl("");
 		setUrlInstallMode("tracked");
