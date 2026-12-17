@@ -576,9 +576,13 @@ export default function HistoryPage({ onWorkspaceRestored }) {
 								);
 							})}
 							{(!selectedChangeSet.events || selectedChangeSet.events.length === 0) && (
-								<div className="history-empty">{selectedChangeSet.isBaseline ? "This is the complete workspace state captured at Version #1." : "{selectedChangeSet.reason === "provider_pull"
-									? `Workspace was pulled from ${selectedChangeSet.provider?.name || "a Provider"} and saved as a new reconstruction checkpoint.`
-									: "No individual changes were recorded for this version."}"}</div>
+								<div className="history-empty">
+									{selectedChangeSet.isBaseline
+										? "This is the complete workspace state captured at Version #1."
+										: selectedChangeSet.reason === "provider_pull"
+											? `Workspace was pulled from ${selectedChangeSet.provider?.name || "a Provider"} and saved as a new reconstruction checkpoint.`
+											: "No individual changes were recorded for this version."}
+								</div>
 							)}
 						</div>
 					) : (
