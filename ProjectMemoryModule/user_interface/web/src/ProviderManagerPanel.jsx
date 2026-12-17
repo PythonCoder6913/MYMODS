@@ -27,7 +27,7 @@ import {
 import { inspectProviderArchive } from "./storage/providerPackageInstaller";
 import { createJavaScriptProviderRuntime } from "./storage/providerRuntime";
 import { createProviderPermissionHandlers } from "./storage/providerPermissionHandlers";
-import { validateAuthenticationManifest, validateManualAuthenticationInput } from "./storage/providerAuthentication";
+import { createOAuthPkceRequest, exchangeOAuthAuthorizationCode, validateAuthenticationManifest, validateManualAuthenticationInput } from "./storage/providerAuthentication";
 import { createWorkspaceBundle } from "./storage/workspaceBundle";
 import { restoreWorkspaceBundle, validateWorkspaceBundle } from "./storage/workspaceRestore";
 import "./ProviderManagerPanel.css";
@@ -541,6 +541,42 @@ export default function ProviderManagerPanel() {
 		setError("");
 	}
 
+	function waitForOAuthPopup(popup, expectedState) {
+		return new Promise((resolve, reject) => {
+			let settled = false;
+			const finish = (error, result) => {
+				if (settled) return;
+				settled = true;
+				window.removeEventListener("message", onMessage);
+				window.clearInterval(closeCheck);
+				window.clearTimeout(timeout);
+				if (error) reject(error);
+				else resolve(result);
+			};
+			const onMessage = (event) => {
+				if (event.origin !== window.location.origin || event.source !== popup || event.data?.type !== "pmm-oauth-callback") return;
+				if (event.data.state !== expectedState) {
+					finish(new Error("OAuth state validation failed. The sign-in response was rejected."));
+					return;
+				}
+				if (event.data.error) {
+					finish(new Error(event.data.errorDescription || event.data.error));
+					return;
+				}
+				if (!event.data.code) {
+					finish(new Error("OAuth callback did not include an authorization code."));
+					return;
+				}
+				finish(null, event.data.code);
+			};
+			window.addEventListener("message", onMessage);
+			const closeCheck = window.setInterval(() => {
+				if (popup.closed) finish(new Error("OAuth sign-in window was closed before completion."));
+			}, 400);
+			const timeout = window.setTimeout(() => finish(new Error("OAuth sign-in timed out.")), 5 * 60 * 1000);
+		});
+	}
+
 	async function submitProviderAuthentication() {
 		if (!authProvider || authBusy) return;
 		const runtime = runtimeInstances.current.get(authProvider.id);
@@ -553,19 +589,37 @@ export default function ProviderManagerPanel() {
 		const method = methods[authMethodIndex];
 		setAuthBusy(true);
 		setError("");
+		let popup = null;
 		try {
-			const credentials = method?.type === "manual"
-				? validateManualAuthenticationInput(method, authValues)
-				: {};
-			const result = await runtime.invoke("connect", credentials);
-			if (result?.connected === false || result?.ok === false) {
-				throw new Error(result.message || "Provider did not confirm the connection.");
+			let connectionInput = {};
+			if (method?.type === "manual") {
+				connectionInput = validateManualAuthenticationInput(method, authValues);
+			} else if (method?.type === "oauth2") {
+				const granted = await getProviderPermissions(authProvider.id);
+				if (!granted.includes("network")) {
+					throw new Error("Grant the provider's network permission before starting OAuth authentication.");
+				}
+				const redirectUri = new URL(import.meta.env.BASE_URL + "pmm-oauth-callback.html", window.location.origin).href;
+				const request = await createOAuthPkceRequest(method, redirectUri);
+				popup = window.open("about:blank", "pmm-oauth-" + authProvider.id, "popup=yes,width=560,height=720");
+				if (!popup) throw new Error("The sign-in window was blocked. Allow popups for PMM and try again.");
+				popup.location.href = request.authorizationUrl;
+				const code = await waitForOAuthPopup(popup, request.state);
+				const token = await exchangeOAuthAuthorizationCode(method, code, request.verifier, request.redirectUri);
+				connectionInput = { authentication: "oauth2", ...token };
+			} else {
+				connectionInput = {};
+			}
+			const result = await runtime.invoke("connect", connectionInput);
+			if (result?.connected !== true && result?.ok !== true) {
+				throw new Error(result?.message || "Provider did not explicitly confirm a successful connection.");
 			}
 			setConnectionStates((current) => ({ ...current, [authProvider.id]: "connected" }));
 			setMessage(authProvider.name + " reported a successful connection." + (result?.message ? " " + result.message : ""));
 			setAuthProvider(null);
 			setAuthValues({});
 		} catch (connectionError) {
+			if (popup && !popup.closed) popup.close();
 			setError(connectionError.message || "Provider authentication failed.");
 		} finally {
 			setAuthBusy(false);
@@ -836,7 +890,7 @@ export default function ProviderManagerPanel() {
 							<span><ShieldCheck size={14} /> Credentials are not persisted</span>
 							<div>
 								<button type="button" onClick={() => { setAuthProvider(null); setAuthValues({}); }} disabled={authBusy}>Cancel</button>
-								<button type="button" className="provider-confirm-button" onClick={submitProviderAuthentication} disabled={authBusy || (authProvider.manifest.authentication?.methods || [{ type: "none" }])[authMethodIndex]?.type === "oauth2"}>{authBusy ? "Connecting..." : "Connect"}</button>
+								<button type="button" className="provider-confirm-button" onClick={submitProviderAuthentication} disabled={authBusy}>{authBusy ? "Connecting..." : "Connect"}</button>
 							</div>
 						</div>
 					</section>
