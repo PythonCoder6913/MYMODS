@@ -1,5 +1,4 @@
 import { getLocalStorageOverview } from "./storageProvider";
-import { googleDriveProvider } from "./googleDriveProvider";
 
 /**
  * Central registry for PMM storage providers.
@@ -20,7 +19,6 @@ const providers = [
 			status: "active",
 		}),
 	},
-	googleDriveProvider,
 ];
 
 export function getStorageProviders() {
