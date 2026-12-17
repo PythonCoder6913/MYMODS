@@ -1,6 +1,7 @@
 const DB_NAME = "pmm-provider-registry";
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const STORE = "providers";
+const PACKAGE_STORE = "providerPackages";
 
 function openProviderDatabase() {
 	return new Promise((resolve, reject) => {
@@ -9,6 +10,9 @@ function openProviderDatabase() {
 			const database = request.result;
 			if (!database.objectStoreNames.contains(STORE)) {
 				database.createObjectStore(STORE, { keyPath: "id" });
+			}
+			if (!database.objectStoreNames.contains(PACKAGE_STORE)) {
+				database.createObjectStore(PACKAGE_STORE, { keyPath: "providerId" });
 			}
 		};
 		request.onsuccess = () => resolve(request.result);
@@ -51,11 +55,47 @@ export async function saveProviderRecord(record) {
 	});
 }
 
+export async function saveProviderPackage(packageRecord) {
+	const database = await openProviderDatabase();
+	return new Promise((resolve, reject) => {
+		const transaction = database.transaction(PACKAGE_STORE, "readwrite");
+		transaction.objectStore(PACKAGE_STORE).put(packageRecord);
+		transaction.oncomplete = () => {
+			database.close();
+			resolve(packageRecord);
+		};
+		transaction.onerror = () => {
+			database.close();
+			reject(transaction.error || new Error("Could not save provider package."));
+		};
+		transaction.onabort = () => {
+			database.close();
+			reject(transaction.error || new Error("Provider package write was aborted."));
+		};
+	});
+}
+
+export async function getProviderPackage(providerId) {
+	const database = await openProviderDatabase();
+	return new Promise((resolve, reject) => {
+		const transaction = database.transaction(PACKAGE_STORE, "readonly");
+		const request = transaction.objectStore(PACKAGE_STORE).get(providerId);
+		request.onsuccess = () => resolve(request.result || null);
+		request.onerror = () => reject(request.error || new Error("Could not read provider package."));
+		transaction.oncomplete = () => database.close();
+		transaction.onerror = () => {
+			database.close();
+			reject(transaction.error || new Error("Provider package read failed."));
+		};
+	});
+}
+
 export async function removeProviderRecord(providerId) {
 	const database = await openProviderDatabase();
 	return new Promise((resolve, reject) => {
-		const transaction = database.transaction(STORE, "readwrite");
+		const transaction = database.transaction([STORE, PACKAGE_STORE], "readwrite");
 		transaction.objectStore(STORE).delete(providerId);
+		transaction.objectStore(PACKAGE_STORE).delete(providerId);
 		transaction.oncomplete = () => {
 			database.close();
 			resolve();
