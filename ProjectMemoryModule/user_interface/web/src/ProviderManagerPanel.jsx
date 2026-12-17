@@ -27,7 +27,7 @@ import {
 import { inspectProviderArchive } from "./storage/providerPackageInstaller";
 import { createJavaScriptProviderRuntime } from "./storage/providerRuntime";
 import { createProviderPermissionHandlers } from "./storage/providerPermissionHandlers";
-import { validateAuthenticationManifest } from "./storage/providerAuthentication";
+import { validateAuthenticationManifest, validateManualAuthenticationInput } from "./storage/providerAuthentication";
 import { createWorkspaceBundle } from "./storage/workspaceBundle";
 import { restoreWorkspaceBundle, validateWorkspaceBundle } from "./storage/workspaceRestore";
 import "./ProviderManagerPanel.css";
@@ -243,6 +243,10 @@ export default function ProviderManagerPanel() {
 	const runtimeInstances = useRef(new Map());
 	const [runtimeStates, setRuntimeStates] = useState({});
 	const [connectionStates, setConnectionStates] = useState({});
+	const [authProvider, setAuthProvider] = useState(null);
+	const [authMethodIndex, setAuthMethodIndex] = useState(0);
+	const [authValues, setAuthValues] = useState({});
+	const [authBusy, setAuthBusy] = useState(false);
 	const [pendingProviderRestore, setPendingProviderRestore] = useState(null);
 	const [providerRestorePhrase, setProviderRestorePhrase] = useState("");
 	const [providerRestoreBusy, setProviderRestoreBusy] = useState(false);
@@ -515,19 +519,56 @@ export default function ProviderManagerPanel() {
 			setError("Start the provider sandbox before connecting.");
 			return;
 		}
-		const connected = connectionStates[provider.id] === "connected";
-		try {
-			if (connected) {
+		if (connectionStates[provider.id] === "connected") {
+			try {
 				await runtime.invoke("disconnect");
 				setConnectionStates((current) => ({ ...current, [provider.id]: "disconnected" }));
 				setMessage(provider.name + " disconnected.");
-			} else {
-				await runtime.invoke("connect");
-				setConnectionStates((current) => ({ ...current, [provider.id]: "connected" }));
-				setMessage(provider.name + " connected.");
+			} catch (connectionError) {
+				setError(connectionError.message || "Provider disconnect operation failed.");
 			}
+			return;
+		}
+		const methods = provider.manifest.authentication?.methods || [{ type: "none", label: "No authentication required" }];
+		const usableMethods = methods.filter((item) => item.type === "manual" || item.type === "none");
+		if (!usableMethods.length) {
+			setError("This provider only declares OAuth authentication. The OAuth callback flow is not available yet, so PMM has not attempted to connect.");
+			return;
+		}
+		setAuthProvider(provider);
+		setAuthMethodIndex(methods.indexOf(usableMethods[0]));
+		setAuthValues({});
+		setError("");
+	}
+
+	async function submitProviderAuthentication() {
+		if (!authProvider || authBusy) return;
+		const runtime = runtimeInstances.current.get(authProvider.id);
+		if (!runtime) {
+			setError("Provider sandbox is no longer running. Start it again before connecting.");
+			setAuthProvider(null);
+			return;
+		}
+		const methods = authProvider.manifest.authentication?.methods || [{ type: "none" }];
+		const method = methods[authMethodIndex];
+		setAuthBusy(true);
+		setError("");
+		try {
+			const credentials = method?.type === "manual"
+				? validateManualAuthenticationInput(method, authValues)
+				: {};
+			const result = await runtime.invoke("connect", credentials);
+			if (result?.connected === false || result?.ok === false) {
+				throw new Error(result.message || "Provider did not confirm the connection.");
+			}
+			setConnectionStates((current) => ({ ...current, [authProvider.id]: "connected" }));
+			setMessage(authProvider.name + " reported a successful connection." + (result?.message ? " " + result.message : ""));
+			setAuthProvider(null);
+			setAuthValues({});
 		} catch (connectionError) {
-			setError(connectionError.message || "Provider connection operation failed.");
+			setError(connectionError.message || "Provider authentication failed.");
+		} finally {
+			setAuthBusy(false);
 		}
 	}
 
@@ -748,6 +789,55 @@ export default function ProviderManagerPanel() {
 						<div className="provider-modal-footer">
 							<span><ShieldCheck size={14} /> Changes are stored locally</span>
 							<div><button type="button" onClick={() => setPermissionProvider(null)} disabled={permissionBusy}>Cancel</button><button type="button" className="provider-confirm-button" onClick={savePermissions} disabled={permissionBusy}>Save Permissions</button></div>
+						</div>
+					</section>
+				</div>
+			)}
+
+			{authProvider && (
+				<div className="provider-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !authBusy) { setAuthProvider(null); setAuthValues({}); } }}>
+					<section className="provider-installer-modal provider-auth-modal" role="dialog" aria-modal="true" aria-labelledby="provider-auth-title">
+						<div className="provider-modal-heading">
+							<div><ShieldCheck size={19} /><strong id="provider-auth-title">Connect · {authProvider.name}</strong></div>
+							<button type="button" onClick={() => { setAuthProvider(null); setAuthValues({}); }} disabled={authBusy} aria-label="Close"><X size={18} /></button>
+						</div>
+						<p className="provider-modal-description">Enter the connection details requested by this provider. PMM keeps these values in memory for this connection attempt and does not save them in the Provider Registry.</p>
+						{(authProvider.manifest.authentication?.methods || [{ type: "none", label: "No authentication required" }]).length > 1 && (
+							<div className="provider-auth-methods">
+								{authProvider.manifest.authentication.methods.map((item, index) => (
+									<button type="button" key={item.type} className={authMethodIndex === index ? "active" : ""} onClick={() => { setAuthMethodIndex(index); setAuthValues({}); }} disabled={authBusy}>
+										{item.label || (item.type === "manual" ? "Manual credentials" : "OAuth 2.0")}
+									</button>
+								))}
+							</div>
+						)}
+						{(() => {
+							const method = (authProvider.manifest.authentication?.methods || [{ type: "none" }])[authMethodIndex];
+							if (method?.type === "oauth2") {
+								return <div className="provider-auth-notice"><AlertCircle size={16} /> OAuth login is declared by this provider, but the secure callback and token exchange flow is not implemented yet. Choose a manual method if this provider offers one.</div>;
+							}
+							if (method?.type !== "manual") return <div className="provider-auth-notice"><ShieldCheck size={16} /> This provider does not require credentials.</div>;
+							return <div className="provider-auth-fields">{method.fields.map((field) => (
+								<label className="provider-auth-field" key={field.id}>
+									<span>{field.label}{field.required === false ? " (optional)" : ""}</span>
+									<input
+										type={field.type === "password" || field.secret ? "password" : field.type || "text"}
+										value={authValues[field.id] || ""}
+										onChange={(event) => setAuthValues((current) => ({ ...current, [field.id]: event.target.value }))}
+										placeholder={field.placeholder || ""}
+										autoComplete="off"
+										disabled={authBusy}
+									/>
+								</label>
+							))}</div>;
+						})()}
+						{error && <p className="provider-message error"><AlertCircle size={15} />{error}</p>}
+						<div className="provider-modal-footer">
+							<span><ShieldCheck size={14} /> Credentials are not persisted</span>
+							<div>
+								<button type="button" onClick={() => { setAuthProvider(null); setAuthValues({}); }} disabled={authBusy}>Cancel</button>
+								<button type="button" className="provider-confirm-button" onClick={submitProviderAuthentication} disabled={authBusy || (authProvider.manifest.authentication?.methods || [{ type: "none" }])[authMethodIndex]?.type === "oauth2"}>{authBusy ? "Connecting..." : "Connect"}</button>
+							</div>
 						</div>
 					</section>
 				</div>
