@@ -47,18 +47,30 @@ export async function saveProviderRecord(record) {
 	const database = await openProviderDatabase();
 	return new Promise((resolve, reject) => {
 		const transaction = database.transaction(STORE, "readwrite");
-		transaction.objectStore(STORE).put(record);
+		const store = transaction.objectStore(STORE);
+		let validationError = null;
+		const existingRequest = store.getAll();
+		existingRequest.onsuccess = () => {
+			const conflict = (existingRequest.result || []).find((item) => item.id !== record.id);
+			if (conflict) {
+				validationError = new Error("PMM supports one installed Storage Provider at a time. Remove the current provider before adding another.");
+				transaction.abort();
+				return;
+			}
+			store.put(record);
+		};
+		existingRequest.onerror = () => transaction.abort();
 		transaction.oncomplete = () => {
 			database.close();
 			resolve(record);
 		};
 		transaction.onerror = () => {
 			database.close();
-			reject(transaction.error || new Error("Could not save provider record."));
+			reject(validationError || transaction.error || new Error("Could not save provider record."));
 		};
 		transaction.onabort = () => {
 			database.close();
-			reject(transaction.error || new Error("Provider Registry write was aborted."));
+			reject(validationError || transaction.error || new Error("Provider Registry write was aborted."));
 		};
 	});
 }
@@ -131,19 +143,31 @@ export async function saveProviderInstallation(record, packageRecord) {
 	const database = await openProviderDatabase();
 	return new Promise((resolve, reject) => {
 		const transaction = database.transaction([STORE, PACKAGE_STORE], "readwrite");
-		transaction.objectStore(STORE).put(record);
-		transaction.objectStore(PACKAGE_STORE).put(packageRecord);
+		const providerStore = transaction.objectStore(STORE);
+		let validationError = null;
+		const existingRequest = providerStore.getAll();
+		existingRequest.onsuccess = () => {
+			const conflict = (existingRequest.result || []).find((item) => item.id !== record.id);
+			if (conflict) {
+				validationError = new Error("PMM supports one installed Storage Provider at a time. Remove the current provider before installing another.");
+				transaction.abort();
+				return;
+			}
+			providerStore.put(record);
+			transaction.objectStore(PACKAGE_STORE).put(packageRecord);
+		};
+		existingRequest.onerror = () => transaction.abort();
 		transaction.oncomplete = () => {
 			database.close();
 			resolve({ record, packageRecord });
 		};
 		transaction.onerror = () => {
 			database.close();
-			reject(transaction.error || new Error("Could not install provider package."));
+			reject(validationError || transaction.error || new Error("Could not install provider package."));
 		};
 		transaction.onabort = () => {
 			database.close();
-			reject(transaction.error || new Error("Provider installation was rolled back."));
+			reject(validationError || transaction.error || new Error("Provider installation was rolled back."));
 		};
 	});
 }
