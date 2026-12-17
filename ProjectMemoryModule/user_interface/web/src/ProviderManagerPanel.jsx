@@ -20,6 +20,9 @@ import {
 	getProviderPackage,
 	getProviderPermissions,
 	removeProviderRecord,
+	saveProviderStaging,
+	removeProviderStaging,
+	activateStagedProvider,
 	saveProviderInstallation,
 	saveProviderPermissions,
 	saveProviderRecord,
@@ -250,6 +253,9 @@ export default function ProviderManagerPanel() {
 	const [pendingProviderRestore, setPendingProviderRestore] = useState(null);
 	const [providerRestorePhrase, setProviderRestorePhrase] = useState("");
 	const [providerRestoreBusy, setProviderRestoreBusy] = useState(false);
+	const [replaceMode, setReplaceMode] = useState(false);
+	const [stagedCandidate, setStagedCandidate] = useState(null);
+	const [migrationBusy, setMigrationBusy] = useState(false);
 
 	async function refreshProviders() {
 		setLoading(true);
@@ -280,6 +286,7 @@ export default function ProviderManagerPanel() {
 		setPendingManifest(null);
 		setEditingProvider(null);
 		setPendingPackage(null);
+		setReplaceMode(providers.length > 0);
 		setMessage("");
 		setError("");
 	}
@@ -388,8 +395,8 @@ export default function ProviderManagerPanel() {
 		setError("");
 		try {
 			const { manifest, source } = pendingManifest;
-			if (!editingProvider && providers.some((provider) => provider.id !== manifest.id)) {
-				throw new Error("PMM supports one installed Storage Provider at a time. Remove the current provider before adding another.");
+			if (!editingProvider && providers.some((provider) => provider.id !== manifest.id) && !replaceMode) {
+				throw new Error("Choose Replace Provider to stage a replacement without removing the current provider.");
 			}
 			const now = new Date().toISOString();
 			const record = {
@@ -408,7 +415,28 @@ export default function ProviderManagerPanel() {
 				installedAt: editingProvider?.installedAt || now,
 				updatedAt: now,
 			};
-			if (pendingPackage && !editingProvider) {
+			if (replaceMode && !editingProvider) {
+				if (!pendingPackage) throw new Error("Provider replacement requires a complete .pmm-provider package. A manifest alone cannot be migrated.");
+				const packageRecord = { providerId: manifest.id, version: manifest.version, files: pendingPackage.files, installedAt: now };
+				await saveProviderStaging({
+					id: manifest.id,
+					name: manifest.name,
+					version: manifest.version,
+					manifest,
+					runtime: manifest.runtime.type,
+					description: manifest.description || "",
+					author: manifest.author?.name || "Unknown",
+					permissions: manifest.permissions || {},
+					source,
+					packageRecord,
+					packageFileCount: pendingPackage.fileCount,
+					packageSize: pendingPackage.archiveSize,
+					expandedSize: pendingPackage.expandedSize,
+					status: "package-installed",
+					installedAt: now,
+				});
+				setStagedCandidate({ id: manifest.id, name: manifest.name, version: manifest.version });
+			} else if (pendingPackage && !editingProvider) {
 				await saveProviderInstallation(
 					{ ...record, status: "package-installed", packageFileCount: pendingPackage.fileCount, packageSize: pendingPackage.archiveSize, expandedSize: pendingPackage.expandedSize },
 					{ providerId: manifest.id, version: manifest.version, files: pendingPackage.files, installedAt: now }
@@ -420,11 +448,99 @@ export default function ProviderManagerPanel() {
 			setPendingManifest(null);
 			setPendingPackage(null);
 			setEditingProvider(null);
-			setMessage(editingProvider ? "Provider metadata updated." : pendingPackage ? "Provider package installed and stored locally. Run it manually when you are ready." : "Provider manifest added to the local registry. Its code has not been installed or executed.");
+			setMessage(editingProvider ? "Provider metadata updated." : replaceMode ? "Replacement provider staged. The current provider remains active." : pendingPackage ? "Provider package installed and stored locally. Run it manually when you are ready." : "Provider manifest added to the local registry. Its code has not been installed or executed.");
 		} catch (saveError) {
 			setError(saveError.message || "Could not save provider manifest.");
 		} finally {
 			setBusy(false);
+		}
+	}
+
+	async function migrateToStagedProvider() {
+		if (!stagedCandidate || providers.length !== 1 || migrationBusy) return;
+		const sourceProvider = providers[0];
+		const sourceRuntime = runtimeInstances.current.get(sourceProvider.id);
+		if (!sourceRuntime || connectionStates[sourceProvider.id] !== "connected") {
+			setError("Run and connect the current provider before starting migration.");
+			return;
+		}
+		setMigrationBusy(true);
+		setError("");
+		setMessage("Preparing provider migration...");
+		let candidateRuntime = null;
+		try {
+			const { getProviderStaging } = await import("./storage/providerRegistry");
+			const staged = await getProviderStaging(stagedCandidate.id);
+			if (!staged || staged.runtime !== "javascript") throw new Error("The staged provider package is missing or its runtime is not supported.");
+			if ((staged.manifest.authentication?.methods || []).some((item) => item.type !== "none")) {
+				throw new Error("This replacement declares authentication. Candidate authentication must be completed before migration; this migration step currently supports no-auth providers only.");
+			}
+			const candidateRuntimePermissions = [];
+			candidateRuntime = createJavaScriptProviderRuntime({
+				manifest: staged.manifest,
+				files: staged.packageRecord.files,
+				grantedPermissions: candidateRuntimePermissions,
+				permissionHandlers: createProviderPermissionHandlers(staged),
+			});
+			await candidateRuntime.initialize();
+			const connectResult = await candidateRuntime.invoke("connect", {});
+			if (connectResult?.connected !== true && connectResult?.ok !== true) throw new Error("Replacement provider did not confirm a successful connection.");
+			setMessage("Reading the complete workspace from the current provider...");
+			const sourceBundle = await sourceRuntime.invoke("download");
+			validateWorkspaceBundle(sourceBundle);
+			setMessage("Uploading workspace and Main History to the replacement provider...");
+			const uploadResult = await candidateRuntime.invoke("upload", sourceBundle);
+			if (uploadResult?.ok !== true && uploadResult?.uploaded !== true) throw new Error("Replacement provider did not explicitly confirm the upload.");
+			setMessage("Downloading the replacement copy for integrity verification...");
+			const verifiedBundle = await candidateRuntime.invoke("download");
+			validateWorkspaceBundle(verifiedBundle);
+			if (JSON.stringify(sourceBundle) !== JSON.stringify(verifiedBundle)) throw new Error("Verification failed: the downloaded data does not exactly match the source bundle. The current provider remains active.");
+			const newRecord = {
+				id: staged.id, name: staged.name, description: staged.description || "",
+				version: staged.version, author: staged.author || "Unknown",
+				runtime: staged.runtime, capabilities: staged.manifest.capabilities,
+				permissions: staged.permissions || {}, manifest: staged.manifest,
+				source: staged.source, status: "package-installed",
+				installedAt: staged.installedAt, updatedAt: new Date().toISOString(),
+				packageFileCount: staged.packageFileCount, packageSize: staged.packageSize,
+				expandedSize: staged.expandedSize,
+			};
+			await activateStagedProvider({
+				oldProviderId: sourceProvider.id,
+				newProviderRecord: newRecord,
+				newPackageRecord: staged.packageRecord,
+				grantedPermissions: candidateRuntimePermissions,
+			});
+			setMessage("Replacement provider verified and activated. Requesting deletion of the old provider data...");
+			let deletionError = "";
+			try {
+				const deleteResult = await sourceRuntime.invoke("deleteWorkspace");
+				if (deleteResult?.deleted !== true && deleteResult?.ok !== true) throw new Error(deleteResult?.message || "The old provider did not confirm data deletion.");
+			} catch (failure) {
+				deletionError = failure.message || "Could not delete the old provider data.";
+			}
+			try { await sourceRuntime.invoke("disconnect"); } catch {}
+			sourceRuntime.dispose();
+			runtimeInstances.current.delete(sourceProvider.id);
+			candidateRuntime.dispose();
+			runtimeInstances.current.delete(staged.id);
+			setRuntimeStates({});
+			setConnectionStates({});
+			await refreshProviders();
+			await removeProviderStaging(staged.id).catch(() => {});
+			setStagedCandidate(null);
+			if (deletionError) {
+				setMessage("Provider switch completed. " + deletionError + " The connection to the old provider was stopped and removed. Any remaining remote data must be deleted directly at that provider.");
+				setError("Old provider data may still remain remotely. Its PMM connection has been removed.");
+			} else {
+				setMessage("Provider switch completed. The replacement was verified, activated, and the old provider confirmed deletion.");
+			}
+		} catch (migrationError) {
+			candidateRuntime?.dispose();
+			setError(migrationError.message || "Provider migration failed. The current provider remains active.");
+			setMessage("");
+		} finally {
+			setMigrationBusy(false);
 		}
 	}
 
@@ -727,6 +843,13 @@ export default function ProviderManagerPanel() {
 			</div>
 
 			{loadError && <p className="provider-message error"><AlertCircle size={15} />{loadError}</p>}
+			{stagedCandidate && providers.length === 1 && (
+				<div className="provider-message success">
+					<span>Replacement staged: {stagedCandidate.name} v{stagedCandidate.version}. Current provider remains active until verification succeeds.</span>
+					<button type="button" onClick={migrateToStagedProvider} disabled={migrationBusy}>{migrationBusy ? "Migrating..." : "Start Provider Migration"}</button>
+					<button type="button" onClick={async () => { await removeProviderStaging(stagedCandidate.id); setStagedCandidate(null); setMessage("Staged replacement discarded."); }} disabled={migrationBusy}>Discard</button>
+				</div>
+			)}
 			{providers.length > 1 && <p className="provider-message error"><AlertCircle size={15} />This browser has multiple providers from an older setup. Remove all but one before using Storage. Existing provider records are kept until you remove them.</p>}
 			{message && <p className="provider-message success"><Check size={15} />{message}</p>}
 			{error && !showInstaller && <p className="provider-message error"><AlertCircle size={15} />{error}</p>}
@@ -802,7 +925,7 @@ export default function ProviderManagerPanel() {
 							<div><Package size={19} /><strong id="provider-installer-title">{editingProvider ? `Edit ${editingProvider.name}` : "Add Storage Provider"}</strong></div>
 							<button type="button" onClick={closeInstaller} disabled={busy} aria-label="Close"><X size={18} /></button>
 						</div>
-						<p className="provider-modal-description">{editingProvider ? "Update the installed provider manifest and its declared capabilities or permissions." : "Install one provider from your device, a remote URL, or a pasted JSON manifest. Remove the current provider before replacing it."}</p>
+						<p className="provider-modal-description">{editingProvider ? "Update the installed provider manifest and its declared capabilities or permissions." : replaceMode ? "Stage a replacement .pmm-provider package. The current provider remains active until migration is verified." : "Install one provider from your device, a remote URL, or a pasted JSON manifest."}</p>
 						<div className="provider-import-tabs">
 							<button type="button" className={method === "file" ? "active" : ""} onClick={() => { setMethod("file"); setPendingManifest(null); setError(""); }}><ArrowDownToLine size={15} /> File</button>
 							<button type="button" className={method === "url" ? "active" : ""} onClick={() => { setMethod("url"); setPendingManifest(null); setError(""); }}><Link2 size={15} /> URL</button>
@@ -812,7 +935,7 @@ export default function ProviderManagerPanel() {
 						{!editingProvider && method === "file" && (
 							<div className="provider-import-panel">
 								<input ref={fileInputRef} type="file" accept=".json,.pmm-provider,application/json,application/zip" onChange={handleFileImport} />
-								<p>Choose a .pmm-provider ZIP package (maximum 5 MB) or a manifest.json file (maximum 256 KB). Package code is stored but not executed.</p>
+								<p>Choose a .pmm-provider ZIP package (maximum 5 MB) or a manifest.json file (maximum 256 KB). {replaceMode ? "Replacement requires a complete .pmm-provider package." : "Package code is stored but not executed."}</p>
 							</div>
 						)}
 						{!editingProvider && method === "url" && (
