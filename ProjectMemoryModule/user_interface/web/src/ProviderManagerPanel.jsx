@@ -366,6 +366,9 @@ export default function ProviderManagerPanel() {
 								</div>
 							</div>
 							<div className="provider-card-actions">
+								<button type="button" className="provider-permission-button" onClick={() => openPermissions(provider)} title="Manage permissions" aria-label={"Manage permissions for " + provider.name}>
+									<ShieldCheck size={15} />
+								</button>
 								<button type="button" className="provider-edit-button" onClick={() => openEditor(provider)} title="Edit provider" aria-label={`Edit ${provider.name}`}>
 									<Pencil size={15} />
 								</button>
