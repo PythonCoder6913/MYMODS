@@ -543,6 +543,9 @@ export default function HistoryPage({ onWorkspaceRestored }) {
 							<p className="eyebrow">{selectedChangeSet.isBaseline ? "WORKSPACE SNAPSHOT" : "CHANGE SET"} · VERSION #{selectedChangeSet.globalVersion ?? selectedChangeSet.versionNumber}</p>
 							<h1>{getChangeSummary(selectedChangeSet)}</h1>
 							<p className="muted">{formatDate(selectedChangeSet.createdAt)} · {selectedChangeSet.events?.length || 0} changes</p>
+							{selectedChangeSet.provider && (
+								<p className="muted">Provider: {selectedChangeSet.provider.name} · v{selectedChangeSet.provider.version} · {selectedChangeSet.provider.id}</p>
+							)}
 						</div>
 					</div>
 
@@ -573,7 +576,9 @@ export default function HistoryPage({ onWorkspaceRestored }) {
 								);
 							})}
 							{(!selectedChangeSet.events || selectedChangeSet.events.length === 0) && (
-								<div className="history-empty">{selectedChangeSet.isBaseline ? "This is the complete workspace state captured at Version #1." : "No individual changes were recorded for this version."}</div>
+								<div className="history-empty">{selectedChangeSet.isBaseline ? "This is the complete workspace state captured at Version #1." : "{selectedChangeSet.reason === "provider_pull"
+									? `Workspace was pulled from ${selectedChangeSet.provider?.name || "a Provider"} and saved as a new reconstruction checkpoint.`
+									: "No individual changes were recorded for this version."}"}</div>
 							)}
 						</div>
 					) : (
@@ -670,6 +675,7 @@ export default function HistoryPage({ onWorkspaceRestored }) {
 												<span>{formatDate(changeSet.createdAt)}</span>
 												<span>{changeSet.eventCount ?? changeSet.events?.length ?? 0} changes</span>
 												{changeSet.reason && changeSet.reason !== "user_action" && <span className="history-reason">{changeSet.reason.replaceAll("_", " ")}</span>}
+												{changeSet.provider?.name && <span>Provider: {changeSet.provider.name}</span>}
 											</div>
 										</div>
 									</button>
