@@ -9,6 +9,7 @@ import {
 	Globe,
 	Link2,
 	Package,
+	Pencil,
 	Plus,
 	RefreshCw,
 	ShieldCheck,
@@ -85,6 +86,7 @@ export default function ProviderManagerPanel() {
 	const [message, setMessage] = useState("");
 	const [error, setError] = useState("");
 	const [pendingManifest, setPendingManifest] = useState(null);
+	const [editingProvider, setEditingProvider] = useState(null);
 	const fileInputRef = useRef(null);
 
 	async function refreshProviders() {
@@ -110,6 +112,17 @@ export default function ProviderManagerPanel() {
 		setSourceUrl("");
 		setUrlInstallMode("tracked");
 		setPendingManifest(null);
+		setEditingProvider(null);
+		setMessage("");
+		setError("");
+	}
+
+	function openEditor(provider) {
+		setShowInstaller(true);
+		setMethod("manifest");
+		setEditingProvider(provider);
+		setManifestText(JSON.stringify(provider.manifest, null, 2));
+		setPendingManifest(null);
 		setMessage("");
 		setError("");
 	}
@@ -118,6 +131,7 @@ export default function ProviderManagerPanel() {
 		if (busy) return;
 		setShowInstaller(false);
 		setPendingManifest(null);
+		setEditingProvider(null);
 		setError("");
 	}
 
@@ -127,12 +141,15 @@ export default function ProviderManagerPanel() {
 		setPendingManifest(null);
 		try {
 			const parsed = validateManifest(JSON.parse(text));
+			if (editingProvider && parsed.id !== editingProvider.id) {
+				throw new Error("Provider ID cannot be changed while editing. Remove and re-import it to use a different ID.");
+			}
 			const existing = providers.find((provider) => provider.id === parsed.id);
-			if (existing && existing.version === parsed.version) {
+			if (!editingProvider && existing && existing.version === parsed.version) {
 				throw new Error("This provider version is already registered.");
 			}
 			setPendingManifest({ manifest: parsed, source });
-			setMessage("Manifest is valid. Review the details before adding it.");
+			setMessage(editingProvider ? "Manifest is valid. Review and save your changes." : "Manifest is valid. Review the details before adding it.");
 		} catch (validationError) {
 			setError(validationError.message || "Invalid provider manifest.");
 		}
@@ -187,7 +204,9 @@ export default function ProviderManagerPanel() {
 		setError("");
 		try {
 			const { manifest, source } = pendingManifest;
+			const now = new Date().toISOString();
 			const record = {
+				...(editingProvider || {}),
 				id: manifest.id,
 				name: manifest.name,
 				description: manifest.description || "",
@@ -197,15 +216,16 @@ export default function ProviderManagerPanel() {
 				capabilities: manifest.capabilities,
 				permissions: manifest.permissions || {},
 				manifest,
-				source,
-				status: "manifest-imported",
-				installedAt: new Date().toISOString(),
-				updatedAt: new Date().toISOString(),
+				source: editingProvider ? editingProvider.source : source,
+				status: editingProvider ? editingProvider.status : "manifest-imported",
+				installedAt: editingProvider?.installedAt || now,
+				updatedAt: now,
 			};
 			await saveProviderRecord(record);
 			await refreshProviders();
 			setPendingManifest(null);
-			setMessage("Provider manifest added to the local registry. Its code has not been installed or executed.");
+			setEditingProvider(null);
+			setMessage(editingProvider ? "Provider metadata updated." : "Provider manifest added to the local registry. Its code has not been installed or executed.");
 		} catch (saveError) {
 			setError(saveError.message || "Could not save provider manifest.");
 		} finally {
@@ -278,9 +298,14 @@ export default function ProviderManagerPanel() {
 									<span>{provider.source?.type === "url" && provider.source?.url ? "Update source linked" : "Local metadata"}</span>
 								</div>
 							</div>
-							<button type="button" className="provider-remove-button" onClick={() => handleRemove(provider)} title="Remove provider" aria-label={`Remove ${provider.name}`}>
-								<Trash2 size={16} />
-							</button>
+							<div className="provider-card-actions">
+								<button type="button" className="provider-edit-button" onClick={() => openEditor(provider)} title="Edit provider" aria-label={`Edit ${provider.name}`}>
+									<Pencil size={15} />
+								</button>
+								<button type="button" className="provider-remove-button" onClick={() => handleRemove(provider)} title="Remove provider" aria-label={`Remove ${provider.name}`}>
+									<Trash2 size={16} />
+								</button>
+							</div>
 						</article>
 					))}
 				</div>
@@ -290,23 +315,23 @@ export default function ProviderManagerPanel() {
 				<div className="provider-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) closeInstaller(); }}>
 					<section className="provider-installer-modal" role="dialog" aria-modal="true" aria-labelledby="provider-installer-title">
 						<div className="provider-modal-heading">
-							<div><Package size={19} /><strong id="provider-installer-title">Add Storage Provider</strong></div>
+							<div><Package size={19} /><strong id="provider-installer-title">{editingProvider ? `Edit ${editingProvider.name}` : "Add Storage Provider"}</strong></div>
 							<button type="button" onClick={closeInstaller} disabled={busy} aria-label="Close"><X size={18} /></button>
 						</div>
-						<p className="provider-modal-description">Import a provider manifest from your device, a remote URL, or paste its JSON directly.</p>
+						<p className="provider-modal-description">{editingProvider ? "Update the provider manifest and its declared capabilities or permissions." : "Import a provider manifest from your device, a remote URL, or paste its JSON directly."}</p>
 						<div className="provider-import-tabs">
 							<button type="button" className={method === "file" ? "active" : ""} onClick={() => { setMethod("file"); setPendingManifest(null); setError(""); }}><ArrowDownToLine size={15} /> File</button>
 							<button type="button" className={method === "url" ? "active" : ""} onClick={() => { setMethod("url"); setPendingManifest(null); setError(""); }}><Link2 size={15} /> URL</button>
 							<button type="button" className={method === "manifest" ? "active" : ""} onClick={() => { setMethod("manifest"); setPendingManifest(null); setError(""); }}><Code2 size={15} /> Manifest</button>
 						</div>
 
-						{method === "file" && (
+						{!editingProvider && method === "file" && (
 							<div className="provider-import-panel">
 								<input ref={fileInputRef} type="file" accept=".json,application/json" onChange={handleFileImport} />
 								<p>Choose a manifest.json file (maximum 256 KB). Full .pmm-provider ZIP package installation is a later runtime milestone.</p>
 							</div>
 						)}
-						{method === "url" && (
+						{!editingProvider && method === "url" && (
 							<div className="provider-import-panel">
 								<label htmlFor="provider-source-url">Manifest URL (HTTPS)</label>
 								<div className="provider-url-row">
@@ -336,7 +361,7 @@ export default function ProviderManagerPanel() {
 								<div><span>Capabilities</span><b>{Object.entries(pendingManifest.manifest.capabilities).filter(([, enabled]) => enabled === true).map(([key]) => key).join(", ") || "None declared"}</b></div>
 								<div><span>Source</span><b>{pendingManifest.source.type === "url" ? (pendingManifest.source.updateTracking ? "Remote URL, tracked" : "Remote URL, one-time") : pendingManifest.source.type === "file" ? pendingManifest.source.name : "Manual"}</b></div>
 								<p><AlertCircle size={14} /> This registers metadata only. No provider code is downloaded, installed, or executed yet.</p>
-								<button type="button" className="provider-confirm-button" onClick={confirmAddProvider} disabled={busy}>{busy ? "Saving..." : "Add to Provider Registry"}</button>
+								<button type="button" className="provider-confirm-button" onClick={confirmAddProvider} disabled={busy}>{busy ? "Saving..." : editingProvider ? "Save Changes" : "Add to Provider Registry"}</button>
 							</div>
 						)}
 						<div className="provider-modal-footer">
