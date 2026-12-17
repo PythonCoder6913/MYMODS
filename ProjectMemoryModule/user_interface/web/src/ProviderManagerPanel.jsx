@@ -618,6 +618,29 @@ export default function ProviderManagerPanel() {
 					</section>
 				</div>
 			)}
+
+			{pendingProviderRestore && (
+				<div className="provider-modal-backdrop" role="presentation">
+					<section className="provider-installer-modal provider-restore-modal" role="dialog" aria-modal="true" aria-labelledby="provider-restore-title">
+						<div className="provider-modal-heading">
+							<div><AlertCircle size={19} /><strong id="provider-restore-title">Replace Local Workspace?</strong></div>
+							<button type="button" onClick={() => { setPendingProviderRestore(null); setProviderRestorePhrase(""); }} disabled={providerRestoreBusy} aria-label="Close"><X size={18} /></button>
+						</div>
+						<p className="provider-modal-description">The workspace downloaded from {pendingProviderRestore.provider.name} passed structural validation. Restoring it replaces all current Local Projects, Folders, Memories, History, checkpoints and recovery data.</p>
+						<div className="provider-restore-summary">
+							<strong>Validated workspace</strong>
+							<span>{pendingProviderRestore.preview.storeCount} stores · Exported {pendingProviderRestore.preview.exportedAt || "date unavailable"}</span>
+							{Object.entries(pendingProviderRestore.preview.counts || {}).map(([name, count]) => <span key={name}>{name}: {count}</span>)}
+						</div>
+						<label className="provider-restore-confirm-label" htmlFor="provider-restore-confirm">Type REPLACE LOCAL WORKSPACE to continue</label>
+						<input id="provider-restore-confirm" className="provider-restore-confirm-input" value={providerRestorePhrase} onChange={(event) => setProviderRestorePhrase(event.target.value)} autoComplete="off" />
+						<div className="provider-modal-footer">
+							<span><ShieldCheck size={14} /> Atomic database transaction</span>
+							<div><button type="button" onClick={() => { setPendingProviderRestore(null); setProviderRestorePhrase(""); }} disabled={providerRestoreBusy}>Cancel</button><button type="button" className="provider-restore-danger-button" onClick={confirmProviderWorkspaceRestore} disabled={providerRestoreBusy || providerRestorePhrase !== "REPLACE LOCAL WORKSPACE"}>{providerRestoreBusy ? "Restoring..." : "Replace Local Workspace"}</button></div>
+						</div>
+					</section>
+				</div>
+			)}
 		</div>
 	);
 }
