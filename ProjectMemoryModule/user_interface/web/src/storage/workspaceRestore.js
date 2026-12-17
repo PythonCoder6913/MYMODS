@@ -7,6 +7,7 @@ import {
 import {
 	appendWorkspaceReplacementChangeSet,
 	createChangeEvent,
+	initializeGlobalHistory,
 } from "./versionRepository";
 
 const STORE_NAMES = Object.values(STORES);
@@ -18,6 +19,22 @@ function assert(condition, message) {
 
 function isRecord(value) {
 	return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function areRecordsEqual(left, right) {
+	if (left === right) return true;
+	if (left === null || right === null || typeof left !== "object" || typeof right !== "object") {
+		return false;
+	}
+	if (Array.isArray(left) !== Array.isArray(right)) return false;
+	const leftKeys = Object.keys(left).sort();
+	const rightKeys = Object.keys(right).sort();
+	if (leftKeys.length !== rightKeys.length) return false;
+	for (let index = 0; index < leftKeys.length; index += 1) {
+		if (leftKeys[index] !== rightKeys[index]) return false;
+		if (!areRecordsEqual(left[leftKeys[index]], right[rightKeys[index]])) return false;
+	}
+	return true;
 }
 
 function validateUniqueIds(records, storeName, keyField) {
@@ -159,6 +176,7 @@ export async function restoreWorkspaceBundle(bundle, options = {}) {
 		"Workspace replacement requires explicit confirmation."
 	);
 
+	await initializeGlobalHistory();
 	const preview = validateWorkspaceBundle(bundle);
 	const database = await openMemoryDatabase();
 	const availableStores = STORE_NAMES.filter((name) =>
@@ -202,7 +220,7 @@ export async function restoreWorkspaceBundle(bundle, options = {}) {
 			for (const entityId of entityIds) {
 				const before = beforeById.get(entityId) ?? null;
 				const after = afterById.get(entityId) ?? null;
-				if (JSON.stringify(before) === JSON.stringify(after)) continue;
+				if (areRecordsEqual(before, after)) continue;
 
 				const action = after === null
 					? "deleted"
