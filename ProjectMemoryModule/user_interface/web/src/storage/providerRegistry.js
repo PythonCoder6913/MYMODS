@@ -1,8 +1,9 @@
 const DB_NAME = "pmm-provider-registry";
-const DB_VERSION = 3;
+const DB_VERSION = 4;
 const STORE = "providers";
 const PACKAGE_STORE = "providerPackages";
 const PERMISSION_STORE = "providerPermissions";
+const PRIVATE_DATA_STORE = "providerData";
 
 function openProviderDatabase() {
 	return new Promise((resolve, reject) => {
@@ -17,6 +18,9 @@ function openProviderDatabase() {
 			}
 			if (!database.objectStoreNames.contains(PERMISSION_STORE)) {
 				database.createObjectStore(PERMISSION_STORE, { keyPath: "providerId" });
+			}
+			if (!database.objectStoreNames.contains(PRIVATE_DATA_STORE)) {
+				database.createObjectStore(PRIVATE_DATA_STORE, { keyPath: ["providerId", "key"] });
 			}
 		};
 		request.onsuccess = () => resolve(request.result);
