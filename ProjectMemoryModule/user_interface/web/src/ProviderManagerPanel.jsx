@@ -442,6 +442,30 @@ export default function ProviderManagerPanel() {
 					</section>
 				</div>
 			)}
+
+			{permissionProvider && (
+				<div className="provider-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !permissionBusy) setPermissionProvider(null); }}>
+					<section className="provider-installer-modal provider-permissions-modal" role="dialog" aria-modal="true" aria-labelledby="provider-permissions-title">
+						<div className="provider-modal-heading">
+							<div><ShieldCheck size={19} /><strong id="provider-permissions-title">Permissions · {permissionProvider.name}</strong></div>
+							<button type="button" onClick={() => setPermissionProvider(null)} disabled={permissionBusy} aria-label="Close"><X size={18} /></button>
+						</div>
+						<p className="provider-modal-description">Review each permission declared by this provider. Nothing is granted automatically.</p>
+						{permissionBusy ? <div className="provider-empty">Loading permissions...</div> : Object.entries(permissionProvider.permissions || {}).filter(([, value]) => value === true || (typeof value === "string" && value.length > 0)).length === 0 ? (
+							<div className="provider-empty">This provider does not declare additional permissions.</div>
+						) : Object.entries(permissionProvider.permissions || {}).filter(([, value]) => value === true || (typeof value === "string" && value.length > 0)).map(([name, value]) => (
+							<label className="provider-permission-row" key={name}>
+								<input type="checkbox" checked={permissionDraft.includes(name)} onChange={(event) => setPermissionDraft((current) => event.target.checked ? [...current, name] : current.filter((item) => item !== name))} />
+								<span><strong>{name}</strong><small>{name === "network" ? "Allows requests only through the PMM permission bridge. Direct network access remains blocked in the sandbox." : name === "storage" ? "Allows use of the provider's isolated private storage namespace." : "Declared value: " + String(value)}</small></span>
+							</label>
+						))}
+						<div className="provider-modal-footer">
+							<span><ShieldCheck size={14} /> Changes are stored locally</span>
+							<div><button type="button" onClick={() => setPermissionProvider(null)} disabled={permissionBusy}>Cancel</button><button type="button" className="provider-confirm-button" onClick={savePermissions} disabled={permissionBusy}>Save Permissions</button></div>
+						</div>
+					</section>
+				</div>
+			)}
 		</div>
 	);
 }
