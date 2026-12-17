@@ -64,3 +64,8 @@
 @media(max-width:600px){.provider-manager-heading{align-items:stretch;flex-direction:column}.provider-add-button{width:100%}.provider-import-tabs button{font-size:10px}.provider-card-meta{flex-direction:column;gap:4px}.provider-review>div{flex-direction:column;gap:3px}.provider-review>div b{max-width:100%;text-align:left}}
 
 .provider-url-mode{display:flex;flex-wrap:wrap;gap:14px;padding:3px 0}.provider-url-mode label{display:inline-flex;align-items:center;gap:7px;color:var(--text);font-size:11px;font-weight:500}.provider-url-mode input{accent-color:var(--accent)}
+
+.provider-card-actions{display:flex;align-items:center;gap:5px;flex:0 0 auto}
+.provider-edit-button{display:grid;place-items:center;width:30px;height:30px;border:1px solid transparent;border-radius:7px;background:transparent;color:var(--muted);cursor:pointer}
+.provider-edit-button:hover{border-color:var(--accent);background:var(--accent-soft);color:var(--accent)}
+.provider-edit-button:focus-visible,.provider-remove-button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
