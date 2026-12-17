@@ -24,7 +24,7 @@ export async function handleProviderPrivateStorage(providerId, request) {
 	if (action !== "list" && (typeof key !== "string" || !key || key.length > 256)) {
 		throw new Error("Storage key must be a non-empty string up to 256 characters.");
 	}
-	if (action === "set" && JSON.stringify(request.value).length > 1024 * 1024) {
+	if (action === "set" && (request.value === undefined || JSON.stringify(request.value).length > 1024 * 1024)) {
 		throw new Error("Provider private storage values are limited to 1 MB.");
 	}
 	const database = await openDatabase();
