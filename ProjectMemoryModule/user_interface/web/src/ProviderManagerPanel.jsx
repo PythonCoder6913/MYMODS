@@ -490,7 +490,15 @@ export default function ProviderManagerPanel() {
 		}
 		try {
 			const bundle = await runtime.invoke("download");
-			const preview = validateWorkspaceBundle(bundle);
+			const validatedPreview = validateWorkspaceBundle(bundle);
+			const replacedStoreNames = ["projects", "folders", "memories", "memoryVersions", "deletedProjects"];
+			const preview = {
+				...validatedPreview,
+				storeCount: replacedStoreNames.length,
+				counts: Object.fromEntries(
+					replacedStoreNames.map((name) => [name, bundle.stores[name]?.length || 0])
+				),
+			};
 			setPendingProviderRestore({ provider, bundle, preview });
 			setProviderRestorePhrase("");
 		} catch (downloadError) {
@@ -908,20 +916,20 @@ export default function ProviderManagerPanel() {
 				<div className="provider-modal-backdrop" role="presentation">
 					<section className="provider-installer-modal provider-restore-modal" role="dialog" aria-modal="true" aria-labelledby="provider-restore-title">
 						<div className="provider-modal-heading">
-							<div><AlertCircle size={19} /><strong id="provider-restore-title">Replace Local Workspace?</strong></div>
+							<div><AlertCircle size={19} /><strong id="provider-restore-title">Pull Workspace from Provider?</strong></div>
 							<button type="button" onClick={() => { setPendingProviderRestore(null); setProviderRestorePhrase(""); }} disabled={providerRestoreBusy} aria-label="Close"><X size={18} /></button>
 						</div>
-						<p className="provider-modal-description">The workspace downloaded from {pendingProviderRestore.provider.name} passed structural validation. Restoring it replaces all current Local Projects, Folders, Memories, History, checkpoints and recovery data.</p>
+						<p className="provider-modal-description">The workspace downloaded from {pendingProviderRestore.provider.name} passed structural validation. Pull replaces Local Projects, Folders, Memories, legacy Memory Versions and Deleted Project recovery archives. Existing Local Global History, Change Sets, Events and checkpoints are preserved. PMM records this Pull as a new Change Set with Provider details and creates a new reconstruction checkpoint.</p>
 						<div className="provider-restore-summary">
-							<strong>Validated workspace</strong>
-							<span>{pendingProviderRestore.preview.storeCount} stores · Exported {pendingProviderRestore.preview.exportedAt || "date unavailable"}</span>
+							<strong>Incoming data to replace Local</strong>
+							<span>{pendingProviderRestore.preview.storeCount} stores to replace · Exported {pendingProviderRestore.preview.exportedAt || "date unavailable"}</span>
 							{Object.entries(pendingProviderRestore.preview.counts || {}).map(([name, count]) => <span key={name}>{name}: {count}</span>)}
 						</div>
 						<label className="provider-restore-confirm-label" htmlFor="provider-restore-confirm">Type REPLACE LOCAL WORKSPACE to continue</label>
 						<input id="provider-restore-confirm" className="provider-restore-confirm-input" value={providerRestorePhrase} onChange={(event) => setProviderRestorePhrase(event.target.value)} autoComplete="off" />
 						<div className="provider-modal-footer">
 							<span><ShieldCheck size={14} /> Atomic database transaction</span>
-							<div><button type="button" onClick={() => { setPendingProviderRestore(null); setProviderRestorePhrase(""); }} disabled={providerRestoreBusy}>Cancel</button><button type="button" className="provider-restore-danger-button" onClick={confirmProviderWorkspaceRestore} disabled={providerRestoreBusy || providerRestorePhrase !== "REPLACE LOCAL WORKSPACE"}>{providerRestoreBusy ? "Restoring..." : "Replace Local Workspace"}</button></div>
+							<div><button type="button" onClick={() => { setPendingProviderRestore(null); setProviderRestorePhrase(""); }} disabled={providerRestoreBusy}>Cancel</button><button type="button" className="provider-restore-danger-button" onClick={confirmProviderWorkspaceRestore} disabled={providerRestoreBusy || providerRestorePhrase !== "REPLACE LOCAL WORKSPACE"}>{providerRestoreBusy ? "Pulling..." : "Pull & Replace Workspace"}</button></div>
 						</div>
 					</section>
 				</div>
