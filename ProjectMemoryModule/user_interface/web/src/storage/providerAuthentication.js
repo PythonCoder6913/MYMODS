@@ -125,3 +125,41 @@ export function validateManualAuthenticationInput(method, values) {
 	}
 	return result;
 }
+
+
+export async function exchangeOAuthAuthorizationCode(method, code, verifier, redirectUri) {
+	if (!method || method.type !== "oauth2") throw new Error("An OAuth 2.0 method is required.");
+	if (typeof code !== "string" || !code || typeof verifier !== "string" || !verifier) {
+		throw new Error("OAuth authorization code or PKCE verifier is missing.");
+	}
+	const endpoint = isHttpsUrl(method.tokenUrl, "OAuth tokenUrl");
+	const body = new URLSearchParams({
+		grant_type: "authorization_code",
+		code,
+		redirect_uri: redirectUri,
+		client_id: method.clientId,
+		code_verifier: verifier,
+	});
+	const response = await fetch(endpoint.href, {
+		method: "POST",
+		headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
+		body: body.toString(),
+		credentials: "omit",
+		redirect: "error",
+		referrerPolicy: "no-referrer",
+	});
+	const text = await response.text();
+	if (text.length > 1024 * 1024) throw new Error("OAuth token response exceeds 1 MB.");
+	let payload;
+	try { payload = JSON.parse(text); } catch { throw new Error("OAuth token endpoint did not return valid JSON."); }
+	if (!response.ok) throw new Error(payload.error_description || payload.error || ("OAuth token request failed (HTTP " + response.status + ")."));
+	if (typeof payload.access_token !== "string" || !payload.access_token) {
+		throw new Error("OAuth token response did not contain an access_token.");
+	}
+	return {
+		accessToken: payload.access_token,
+		tokenType: typeof payload.token_type === "string" ? payload.token_type : "Bearer",
+		expiresIn: Number.isFinite(Number(payload.expires_in)) ? Number(payload.expires_in) : null,
+		scope: typeof payload.scope === "string" ? payload.scope : "",
+	};
+}
