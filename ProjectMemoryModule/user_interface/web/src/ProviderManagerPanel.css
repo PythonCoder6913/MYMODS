@@ -86,3 +86,10 @@
 
 .provider-connect-button{padding:6px 9px;border:1px solid var(--border);border-radius:6px;background:var(--surface-hover);color:var(--text);font:inherit;font-size:10px;font-weight:600;cursor:pointer}
 .provider-connect-button:hover{border-color:var(--accent);color:var(--accent)}
+
+.provider-restore-summary{display:flex;flex-direction:column;gap:5px;max-height:180px;overflow:auto;padding:12px;border:1px solid var(--border);border-radius:8px;background:var(--bg);color:var(--muted);font-size:10px}
+.provider-restore-summary strong{margin-bottom:3px;color:var(--text);font-size:12px}
+.provider-restore-confirm-label{color:var(--text);font-size:11px;font-weight:650}
+.provider-restore-confirm-input{width:100%;box-sizing:border-box;padding:10px;border:1px solid var(--border);border-radius:7px;background:var(--bg);color:var(--text);font:inherit;font-size:12px}
+.provider-restore-danger-button{padding:7px 10px;border:1px solid var(--danger);border-radius:7px;background:var(--danger);color:#fff;font:inherit;font-size:11px;font-weight:650;cursor:pointer}
+.provider-restore-danger-button:disabled{opacity:.45;cursor:not-allowed}
