@@ -101,10 +101,17 @@ export async function getProviderPackage(providerId) {
 export async function removeProviderRecord(providerId) {
 	const database = await openProviderDatabase();
 	return new Promise((resolve, reject) => {
-		const transaction = database.transaction([STORE, PACKAGE_STORE, PERMISSION_STORE], "readwrite");
+		const transaction = database.transaction([STORE, PACKAGE_STORE, PERMISSION_STORE, PRIVATE_DATA_STORE], "readwrite");
 		transaction.objectStore(STORE).delete(providerId);
 		transaction.objectStore(PACKAGE_STORE).delete(providerId);
 		transaction.objectStore(PERMISSION_STORE).delete(providerId);
+		const privateStore = transaction.objectStore(PRIVATE_DATA_STORE);
+		const privateRequest = privateStore.getAll();
+		privateRequest.onsuccess = () => {
+			for (const item of privateRequest.result) {
+				if (item.providerId === providerId) privateStore.delete([providerId, item.key]);
+			}
+		};
 		transaction.oncomplete = () => {
 			database.close();
 			resolve();
