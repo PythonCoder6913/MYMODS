@@ -90,6 +90,7 @@ export default function ProviderManagerPanel() {
 	const [pendingManifest, setPendingManifest] = useState(null);
 	const [editingProvider, setEditingProvider] = useState(null);
 	const [pendingPackage, setPendingPackage] = useState(null);
+	const [pendingPackage, setPendingPackage] = useState(null);
 	const fileInputRef = useRef(null);
 
 	async function refreshProviders() {
@@ -240,11 +241,19 @@ export default function ProviderManagerPanel() {
 				installedAt: editingProvider?.installedAt || now,
 				updatedAt: now,
 			};
-			await saveProviderRecord(record);
+			if (pendingPackage && !editingProvider) {
+				await saveProviderInstallation(
+					{ ...record, status: "package-installed", packageFileCount: pendingPackage.fileCount, packageSize: pendingPackage.archiveSize, expandedSize: pendingPackage.expandedSize },
+					{ providerId: manifest.id, version: manifest.version, files: pendingPackage.files, installedAt: now }
+				);
+			} else {
+				await saveProviderRecord(record);
+			}
 			await refreshProviders();
 			setPendingManifest(null);
+			setPendingPackage(null);
 			setEditingProvider(null);
-			setMessage(editingProvider ? "Provider metadata updated." : "Provider manifest added to the local registry. Its code has not been installed or executed.");
+			setMessage(editingProvider ? "Provider metadata updated." : pendingPackage ? "Provider package installed and stored locally. Its code remains disabled until the sandbox runtime is available." : "Provider manifest added to the local registry. Its code has not been installed or executed.");
 		} catch (saveError) {
 			setError(saveError.message || "Could not save provider manifest.");
 		} finally {
@@ -314,7 +323,7 @@ export default function ProviderManagerPanel() {
 									<span>{provider.id}</span>
 									<span>v{provider.version}</span>
 									<span>{provider.runtime.toUpperCase()}</span>
-									<span>{provider.source?.type === "url" && provider.source?.url ? "Update source linked" : "Local metadata"}</span>
+									<span>{provider.status === "package-installed" ? "Package installed · Runtime disabled" : provider.source?.type === "url" && provider.source?.url ? "Update source linked" : "Local metadata"}</span>
 								</div>
 							</div>
 							<div className="provider-card-actions">
@@ -346,8 +355,8 @@ export default function ProviderManagerPanel() {
 
 						{!editingProvider && method === "file" && (
 							<div className="provider-import-panel">
-								<input ref={fileInputRef} type="file" accept=".json,application/json" onChange={handleFileImport} />
-								<p>Choose a manifest.json file (maximum 256 KB). Full .pmm-provider ZIP package installation is a later runtime milestone.</p>
+								<input ref={fileInputRef} type="file" accept=".json,.pmm-provider,application/json,application/zip" onChange={handleFileImport} />
+								<p>Choose a .pmm-provider ZIP package (maximum 5 MB) or a manifest.json file (maximum 256 KB). Package code is stored but not executed.</p>
 							</div>
 						)}
 						{!editingProvider && method === "url" && (
@@ -379,7 +388,8 @@ export default function ProviderManagerPanel() {
 								<div><span>Runtime</span><b>{pendingManifest.manifest.runtime.type.toUpperCase()}</b></div>
 								<div><span>Capabilities</span><b>{Object.entries(pendingManifest.manifest.capabilities).filter(([, enabled]) => enabled === true).map(([key]) => key).join(", ") || "None declared"}</b></div>
 								<div><span>Source</span><b>{pendingManifest.source.type === "url" ? (pendingManifest.source.updateTracking ? "Remote URL, tracked" : "Remote URL, one-time") : pendingManifest.source.type === "file" ? pendingManifest.source.name : "Manual"}</b></div>
-								<p><AlertCircle size={14} /> This registers metadata only. No provider code is downloaded, installed, or executed yet.</p>
+								<p><AlertCircle size={14} /> {pendingPackage ? "The package will be stored locally after ZIP, path, size and CRC validation. Code execution stays disabled until the sandbox runtime is available." : "This registers metadata only. No provider code is downloaded or executed."}</p>
+								{pendingPackage && <div><span>Package files</span><b>{pendingPackage.fileCount} files · {(pendingPackage.expandedSize / 1024).toFixed(1)} KB expanded</b></div>}
 								<button type="button" className="provider-confirm-button" onClick={confirmAddProvider} disabled={busy}>{busy ? "Saving..." : editingProvider ? "Save Changes" : "Add to Provider Registry"}</button>
 							</div>
 						)}
