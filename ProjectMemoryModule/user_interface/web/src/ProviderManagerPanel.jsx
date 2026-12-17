@@ -169,10 +169,10 @@ function createStoredZip(entries) {
 }
 
 function downloadSampleProvider() {
-	const manifestText = JSON.stringify(SAMPLE_PROVIDER_MANIFEST, null, 2) + "\\n";
+	const manifestText = JSON.stringify(SAMPLE_PROVIDER_MANIFEST, null, 2) + "\n";
 	const archive = createStoredZip([
 		{ name: "manifest.json", content: manifestText },
-		{ name: "provider.js", content: SAMPLE_PROVIDER_SOURCE + "\\n" }
+		{ name: "provider.js", content: SAMPLE_PROVIDER_SOURCE + "\n" }
 	]);
 	const url = URL.createObjectURL(archive);
 	const anchor = document.createElement("a");
@@ -181,7 +181,7 @@ function downloadSampleProvider() {
 	document.body.appendChild(anchor);
 	anchor.click();
 	anchor.remove();
-	URL.revokeObjectURL(url);
+	setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 function validateManifest(manifest) {
