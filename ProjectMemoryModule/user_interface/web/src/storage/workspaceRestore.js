@@ -4,6 +4,10 @@ import {
 	transactionToPromise,
 	STORES,
 } from "./memoryDatabase";
+import {
+	appendWorkspaceReplacementChangeSet,
+	createChangeEvent,
+} from "./versionRepository";
 
 const STORE_NAMES = Object.values(STORES);
 const REQUIRED_STORES = STORE_NAMES;
@@ -164,25 +168,102 @@ export async function restoreWorkspaceBundle(bundle, options = {}) {
 	const completed = transactionToPromise(transaction);
 
 	try {
-		// Queue every request synchronously while the transaction is active.
-		// Waiting between requests can allow IndexedDB to auto-commit the transaction.
+		const projectStore = transaction.objectStore(STORES.PROJECTS);
+		const folderStore = transaction.objectStore(STORES.FOLDERS);
+		const memoryStore = transaction.objectStore(STORES.MEMORIES);
+		const [currentProjects, currentFolders, currentMemories] = await Promise.all([
+			requestToPromise(projectStore.getAll()),
+			requestToPromise(folderStore.getAll()),
+			requestToPromise(memoryStore.getAll()),
+		]);
+
+		const currentCollections = {
+			projects: currentProjects,
+			folders: currentFolders,
+			memories: currentMemories,
+		};
+		const incomingCollections = {
+			projects: bundle.stores[STORES.PROJECTS],
+			folders: bundle.stores[STORES.FOLDERS],
+			memories: bundle.stores[STORES.MEMORIES],
+		};
+		const entityDefinitions = [
+			{ entityType: "project", collection: "projects" },
+			{ entityType: "folder", collection: "folders" },
+			{ entityType: "memory", collection: "memories" },
+		];
+		const historyEvents = [];
+
+		for (const { entityType, collection } of entityDefinitions) {
+			const beforeById = new Map(currentCollections[collection].map((item) => [item.id, item]));
+			const afterById = new Map(incomingCollections[collection].map((item) => [item.id, item]));
+			const entityIds = new Set([...beforeById.keys(), ...afterById.keys()]);
+
+			for (const entityId of entityIds) {
+				const before = beforeById.get(entityId) ?? null;
+				const after = afterById.get(entityId) ?? null;
+				if (JSON.stringify(before) === JSON.stringify(after)) continue;
+
+				const action = after === null
+					? "deleted"
+					: before === null
+						? "created"
+						: entityType === "memory" && (before.folderId || "") !== (after.folderId || "")
+							? "moved"
+							: "updated";
+
+				historyEvents.push(createChangeEvent({
+					entityType,
+					entityId,
+					action,
+					projectId: after?.projectId || before?.projectId || (entityType === "project" ? entityId : null),
+					before,
+					after,
+				}));
+			}
+		}
+
+		// Keep the local historical chain intact. Workspace stores are replaced,
+		// while the provider Pull is recorded as a new Change Set and checkpoint.
+		const preservedHistoryStores = new Set([
+			STORES.ENTITY_SNAPSHOTS,
+			STORES.CHANGE_SETS,
+			STORES.CHANGE_EVENTS,
+		]);
+		const appMetaRecords = bundle.stores[STORES.APP_META] || [];
 		const writeRequests = [];
+
 		for (const storeName of availableStores) {
+			if (preservedHistoryStores.has(storeName) || storeName === STORES.APP_META) continue;
 			const store = transaction.objectStore(storeName);
 			writeRequests.push(requestToPromise(store.clear()));
-
-			const records = bundle.stores[storeName] || [];
-			for (const record of records) {
+			for (const record of bundle.stores[storeName] || []) {
 				writeRequests.push(requestToPromise(store.put(record)));
 			}
 		}
 
+		// Import synchronized workspace metadata, but never import the remote
+		// Global History counter or this browser's activity-display preference.
+		const appMetaStore = transaction.objectStore(STORES.APP_META);
+		for (const record of appMetaRecords) {
+			if (record.key === "globalVersion" || record.key === "recentActivityRange") continue;
+			writeRequests.push(requestToPromise(appMetaStore.put(record)));
+		}
+
 		await Promise.all(writeRequests);
+		const changeSet = await appendWorkspaceReplacementChangeSet(
+			transaction,
+			historyEvents,
+			options.provider || {}
+		);
 		await completed;
 
 		return {
 			restored: true,
 			...preview,
+			changeSet,
+			preservedHistory: true,
+			recordedEventCount: historyEvents.length,
 		};
 	} catch (error) {
 		try {
