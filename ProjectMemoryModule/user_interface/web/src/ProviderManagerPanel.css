@@ -83,3 +83,6 @@
 .provider-run-button{padding:6px 9px;border:1px solid var(--accent);border-radius:6px;background:var(--accent-soft);color:var(--accent);font:inherit;font-size:10px;font-weight:650;cursor:pointer}
 .provider-run-button:hover{background:var(--accent);color:#fff}
 .provider-run-button:disabled{opacity:.55;cursor:wait}
+
+.provider-connect-button{padding:6px 9px;border:1px solid var(--border);border-radius:6px;background:var(--surface-hover);color:var(--text);font:inherit;font-size:10px;font-weight:600;cursor:pointer}
+.provider-connect-button:hover{border-color:var(--accent);color:var(--accent)}
