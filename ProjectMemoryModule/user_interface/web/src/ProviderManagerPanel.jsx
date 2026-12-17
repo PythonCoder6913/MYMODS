@@ -111,6 +111,7 @@ export default function ProviderManagerPanel() {
 	const fileInputRef = useRef(null);
 	const runtimeInstances = useRef(new Map());
 	const [runtimeStates, setRuntimeStates] = useState({});
+	const [connectionStates, setConnectionStates] = useState({});
 
 	async function refreshProviders() {
 		setLoading(true);
@@ -324,6 +325,28 @@ export default function ProviderManagerPanel() {
 			runtimeInstances.current.delete(provider.id);
 			setRuntimeStates((current) => ({ ...current, [provider.id]: "error" }));
 			setError(runtimeError.message || "Provider sandbox failed to initialize.");
+		}
+	}
+
+	async function toggleProviderConnection(provider) {
+		const runtime = runtimeInstances.current.get(provider.id);
+		if (!runtime) {
+			setError("Start the provider sandbox before connecting.");
+			return;
+		}
+		const connected = connectionStates[provider.id] === "connected";
+		try {
+			if (connected) {
+				await runtime.invoke("disconnect");
+				setConnectionStates((current) => ({ ...current, [provider.id]: "disconnected" }));
+				setMessage(provider.name + " disconnected.");
+			} else {
+				await runtime.invoke("connect");
+				setConnectionStates((current) => ({ ...current, [provider.id]: "connected" }));
+				setMessage(provider.name + " connected.");
+			}
+		} catch (connectionError) {
+			setError(connectionError.message || "Provider connection operation failed.");
 		}
 	}
 
