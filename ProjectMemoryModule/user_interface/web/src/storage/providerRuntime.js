@@ -1,15 +1,5 @@
 const DEFAULT_TIMEOUT = 10000;
 
-function createDeferred() {
-	let resolve;
-	let reject;
-	const promise = new Promise((res, rej) => {
-		resolve = res;
-		reject = rej;
-	});
-	return { promise, resolve, reject };
-}
-
 function escapeScriptEndings(source) {
 	return source.replace(/<\/script/gi, "<\\/script");
 }
@@ -113,6 +103,7 @@ export function createJavaScriptProviderRuntime({
 		if (event.source !== iframe.contentWindow || event.data?.token !== token) return;
 		const message = event.data;
 		if (message.type === "runtime-error") {
+			clearTimeout(readyTimer);
 			readyTask?.reject(new Error(message.error || "Provider runtime failed."));
 			return;
 		}
@@ -188,6 +179,7 @@ export function createJavaScriptProviderRuntime({
 			disposed = true;
 			clearTimeout(readyTimer);
 			rejectPending(new Error("Provider runtime was disposed."));
+			readyTask?.reject(new Error("Provider runtime was disposed."));
 			window.removeEventListener("message", onMessage);
 			iframe.remove();
 		},
