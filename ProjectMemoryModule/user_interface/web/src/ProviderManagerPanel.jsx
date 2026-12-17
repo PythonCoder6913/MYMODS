@@ -106,6 +106,11 @@ const SAMPLE_PROVIDER_SOURCE = `(() => {
 			if (!connected) throw new Error("Connect the demo provider before downloading.");
 			if (!lastUploadedBundle) throw new Error("No demo backup exists yet. Upload the workspace first.");
 			return lastUploadedBundle;
+		},
+		async deleteWorkspace() {
+			if (!connected) throw new Error("Connect the demo provider before deleting its workspace.");
+			lastUploadedBundle = null;
+			return { deleted: true, message: "Demo workspace data deleted from provider memory." };
 		}
 	};
 })();`;
@@ -292,6 +297,7 @@ export default function ProviderManagerPanel() {
 	}
 
 	function openEditor(provider) {
+		setReplaceMode(false);
 		setShowInstaller(true);
 		setMethod("manifest");
 		setEditingProvider(provider);
@@ -304,6 +310,7 @@ export default function ProviderManagerPanel() {
 
 	function closeInstaller() {
 		if (busy) return;
+		setReplaceMode(false);
 		setShowInstaller(false);
 		setPendingManifest(null);
 		setEditingProvider(null);
