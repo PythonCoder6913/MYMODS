@@ -293,6 +293,7 @@ export default function ProviderManagerPanel() {
 			active.dispose();
 			runtimeInstances.current.delete(provider.id);
 			setRuntimeStates((current) => ({ ...current, [provider.id]: "stopped" }));
+			setConnectionStates((current) => ({ ...current, [provider.id]: "disconnected" }));
 			setMessage(provider.name + " sandbox stopped.");
 			return;
 		}
