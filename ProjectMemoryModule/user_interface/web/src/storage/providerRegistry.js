@@ -281,3 +281,73 @@ export async function removeProviderStaging(providerId) {
 		};
 	});
 }
+
+
+/**
+ * Atomically makes a verified staged provider active and removes the previous
+ * provider's local registry records. The caller must complete remote data
+ * verification before invoking this function.
+ */
+export async function activateStagedProvider({
+	oldProviderId,
+	newProviderRecord,
+	newPackageRecord,
+	grantedPermissions = [],
+}) {
+	if (!newProviderRecord?.id || !newPackageRecord || newPackageRecord.providerId !== newProviderRecord.id) {
+		throw new Error("The replacement provider installation is incomplete.");
+	}
+	const database = await openProviderDatabase();
+	return new Promise((resolve, reject) => {
+		const transaction = database.transaction(
+			[STORE, PACKAGE_STORE, PERMISSION_STORE, PRIVATE_DATA_STORE, STAGING_STORE],
+			"readwrite"
+		);
+		const providerStore = transaction.objectStore(STORE);
+		const packageStore = transaction.objectStore(PACKAGE_STORE);
+		const permissionStore = transaction.objectStore(PERMISSION_STORE);
+		const privateStore = transaction.objectStore(PRIVATE_DATA_STORE);
+		const stagingStore = transaction.objectStore(STAGING_STORE);
+		let validationError = null;
+		const stagedRequest = stagingStore.get(newProviderRecord.id);
+		stagedRequest.onsuccess = () => {
+			const staged = stagedRequest.result;
+			if (!staged || staged.packageRecord?.version !== newPackageRecord.version) {
+				validationError = new Error("The staged provider package is missing or has changed. Stage it again before activation.");
+				transaction.abort();
+				return;
+			}
+			providerStore.clear();
+			packageStore.clear();
+			permissionStore.clear();
+			const privateRequest = privateStore.getAll();
+			privateRequest.onsuccess = () => {
+				for (const item of privateRequest.result || []) {
+					privateStore.delete([item.providerId, item.key]);
+				}
+				providerStore.put(newProviderRecord);
+				packageStore.put(newPackageRecord);
+				permissionStore.put({
+					providerId: newProviderRecord.id,
+					granted: Array.from(new Set(grantedPermissions)),
+					updatedAt: new Date().toISOString(),
+				});
+				stagingStore.delete(newProviderRecord.id);
+			};
+			privateRequest.onerror = () => transaction.abort();
+		};
+		stagedRequest.onerror = () => transaction.abort();
+		transaction.oncomplete = () => {
+			database.close();
+			resolve({ activeProviderId: newProviderRecord.id, replacedProviderId: oldProviderId || null });
+		};
+		transaction.onerror = () => {
+			database.close();
+			reject(validationError || transaction.error || new Error("Could not activate the replacement provider."));
+		};
+		transaction.onabort = () => {
+			database.close();
+			reject(validationError || transaction.error || new Error("Provider activation was rolled back."));
+		};
+	});
+}
