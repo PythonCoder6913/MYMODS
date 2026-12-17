@@ -313,7 +313,7 @@ export default function ProviderManagerPanel() {
 									<input id="provider-source-url" type="url" value={sourceUrl} onChange={(event) => setSourceUrl(event.target.value)} placeholder="https://example.com/provider/manifest.json" />
 									<button type="button" onClick={handleUrlImport} disabled={!sourceUrl.trim() || busy}>{busy ? "Fetching..." : "Fetch"}</button>
 								</div>
-								<div className="provider-url-mode"><label><input type="radio" name="provider-url-mode" checked={urlInstallMode === "local"} onChange={() => setUrlInstallMode("local")} /> Download & add locally</label><label><input type="radio" name="provider-url-mode" checked={urlInstallMode === "tracked"} onChange={() => setUrlInstallMode("tracked")} /> Keep update source</label></div><p>Only the manifest is fetched in this preview. No code is downloaded or executed.</p>
+								<div className="provider-url-mode"><label><input type="radio" name="provider-url-mode" checked={urlInstallMode === "local"} onChange={() => setUrlInstallMode("local")} /> Fetch once, do not track</label><label><input type="radio" name="provider-url-mode" checked={urlInstallMode === "tracked"} onChange={() => setUrlInstallMode("tracked")} /> Track URL for updates</label></div><p>Only the manifest is fetched in this preview. No code is downloaded or executed.</p>
 							</div>
 						)}
 						{method === "manifest" && (
