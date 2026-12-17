@@ -110,3 +110,24 @@ export async function removeProviderRecord(providerId) {
 		};
 	});
 }
+
+export async function saveProviderInstallation(record, packageRecord) {
+	const database = await openProviderDatabase();
+	return new Promise((resolve, reject) => {
+		const transaction = database.transaction([STORE, PACKAGE_STORE], "readwrite");
+		transaction.objectStore(STORE).put(record);
+		transaction.objectStore(PACKAGE_STORE).put(packageRecord);
+		transaction.oncomplete = () => {
+			database.close();
+			resolve({ record, packageRecord });
+		};
+		transaction.onerror = () => {
+			database.close();
+			reject(transaction.error || new Error("Could not install provider package."));
+		};
+		transaction.onabort = () => {
+			database.close();
+			reject(transaction.error || new Error("Provider installation was rolled back."));
+		};
+	});
+}
