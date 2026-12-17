@@ -868,7 +868,7 @@ export default function ProviderManagerPanel() {
 						{(() => {
 							const method = (authProvider.manifest.authentication?.methods || [{ type: "none" }])[authMethodIndex];
 							if (method?.type === "oauth2") {
-								return <div className="provider-auth-notice"><AlertCircle size={16} /> OAuth login is declared by this provider, but the secure callback and token exchange flow is not implemented yet. Choose a manual method if this provider offers one.</div>;
+								return <div className="provider-auth-notice"><AlertCircle size={16} /> Sign in opens a separate window and uses Authorization Code + PKCE. The provider must register this exact redirect URL: {new URL(import.meta.env.BASE_URL + "pmm-oauth-callback.html", window.location.origin).href} The token endpoint must allow browser CORS requests. Access tokens are passed to the running provider in memory and are not saved by PMM.</div>;
 							}
 							if (method?.type !== "manual") return <div className="provider-auth-notice"><ShieldCheck size={16} /> This provider does not require credentials.</div>;
 							return <div className="provider-auth-fields">{method.fields.map((field) => (
