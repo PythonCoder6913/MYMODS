@@ -23,7 +23,7 @@ const topics = [
 		keywords: "project folder memory create edit delete organize",
 		content: [
 			{ heading: "Projects", body: "A Project is the top-level container. Its stable ID stays the same when you rename it." },
-			{ heading: "Folders", body: "Folders organize memories inside a Project. PMM currently uses a simple, single-level folder structure. Deleting a folder moves its memories to Unfiled rather than deleting those memories." },
+			{ heading: "Folders", body: "Folders can be nested inside other folders. Drag a Memory onto a folder to move it. Deleting a folder promotes its child folders to the deleted folder's parent and moves its direct memories to Unfiled." },
 			{ heading: "Memories", body: "A Memory is an individual saved item inside a Project. Use a clear title and keep each memory focused on a useful piece of information." }
 		]
 	},
