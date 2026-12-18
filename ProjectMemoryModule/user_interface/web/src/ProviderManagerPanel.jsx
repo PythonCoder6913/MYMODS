@@ -30,6 +30,7 @@ import {
 	saveProviderRecord,
 } from "./storage/providerRegistry";
 import { inspectProviderArchive } from "./storage/providerPackageInstaller";
+import { createRestProviderPackage } from "./storage/restProviderAdapter";
 import { createJavaScriptProviderRuntime } from "./storage/providerRuntime";
 import { createProviderPermissionHandlers } from "./storage/providerPermissionHandlers";
 import { createOAuthPkceRequest, exchangeOAuthAuthorizationCode, validateAuthenticationManifest, validateManualAuthenticationInput } from "./storage/providerAuthentication";
@@ -273,7 +274,7 @@ export default function ProviderManagerPanel() {
 	const [stagedCandidate, setStagedCandidate] = useState(null);
 	const [migrationBusy, setMigrationBusy] = useState(false);
 	const [builderMode, setBuilderMode] = useState("simple");
-	const [simpleDraft, setSimpleDraft] = useState({ name: "", id: "", version: "1.0.0", description: "", baseUrl: "", uploadPath: "/upload", downloadPath: "/download", authType: "none", authFieldName: "apiKey" });
+	const [simpleDraft, setSimpleDraft] = useState({ name: "", id: "", version: "1.0.0", description: "", baseUrl: "", uploadPath: "/upload", downloadPath: "/download", authType: "none", authFieldName: "apiKey", authHeader: "X-API-Key" });
 
 	async function refreshProviders() {
 		setLoading(true);
@@ -331,7 +332,7 @@ export default function ProviderManagerPanel() {
 		setEditingProvider(provider);
 		setManifestText(JSON.stringify(provider.manifest, null, 2));
 		setBuilderMode("simple");
-		setSimpleDraft({ name: provider.manifest.name || "", id: provider.manifest.id || "", version: provider.manifest.version || "1.0.0", description: provider.manifest.description || "", baseUrl: provider.manifest.adapter?.baseUrl || "", uploadPath: provider.manifest.adapter?.upload?.path || "/upload", downloadPath: provider.manifest.adapter?.download?.path || "/download", authType: provider.manifest.adapter?.authentication || "none", authFieldName: provider.manifest.adapter?.credentialField || "apiKey" });
+		setSimpleDraft({ name: provider.manifest.name || "", id: provider.manifest.id || "", version: provider.manifest.version || "1.0.0", description: provider.manifest.description || "", baseUrl: provider.manifest.adapter?.baseUrl || "", uploadPath: provider.manifest.adapter?.upload?.path || "/upload", downloadPath: provider.manifest.adapter?.download?.path || "/download", authType: provider.manifest.adapter?.authentication || "none", authFieldName: provider.manifest.adapter?.credentialField || "apiKey", authHeader: provider.manifest.adapter?.authHeader || "X-API-Key" });
 		setPendingManifest(null);
 		setPendingPackage(null);
 		setMessage("");
@@ -444,11 +445,15 @@ export default function ProviderManagerPanel() {
 				runtime: { type: "javascript", entry: "provider.js", apiVersion: "1.0" },
 				capabilities: { upload: true, download: true, sync: false, incrementalSync: false, conflictDetection: false, quotaReporting: false },
 				permissions: { network: { hosts: [base.hostname.toLowerCase()] } },
-				adapter: { type: "rest", baseUrl: base.origin, upload: { method: "POST", path: simpleDraft.uploadPath.trim() }, download: { method: "GET", path: simpleDraft.downloadPath.trim() }, authentication: simpleDraft.authType, credentialField: credentialId }
+				adapter: { type: "rest", baseUrl: base.origin, upload: { method: "POST", path: simpleDraft.uploadPath.trim() }, download: { method: "GET", path: simpleDraft.downloadPath.trim() }, authentication: simpleDraft.authType, credentialField: credentialId, authHeader: simpleDraft.authHeader.trim() || "X-API-Key" }
 			};
 			if (simpleDraft.authType !== "none") manifest.authentication = { methods: [{ type: "manual", label: "API credentials", fields: [{ id: credentialId, label: simpleDraft.authType === "bearer" ? "Access token" : "API key", type: "password", required: true, secret: true }] }] };
-			setManifestText(JSON.stringify(manifest, null, 2));
-			inspectManifest(JSON.stringify(manifest), { type: "simple-builder" });
+			const parsed = validateManifest(manifest);
+			const generatedPackage = createRestProviderPackage(parsed);
+			setManifestText(JSON.stringify(parsed, null, 2));
+			setPendingManifest({ manifest: parsed, source: { type: "simple-builder" } });
+			setPendingPackage(generatedPackage);
+			setMessage("REST adapter generated. Review the endpoints and permissions before installing.");
 		} catch (builderError) { setError(builderError.message || "Could not generate provider configuration."); }
 	}
 	async function confirmAddProvider() {
@@ -498,7 +503,7 @@ export default function ProviderManagerPanel() {
 					installedAt: now,
 				});
 				setStagedCandidate({ id: manifest.id, name: manifest.name, version: manifest.version });
-			} else if (pendingPackage && !editingProvider) {
+			} else if (pendingPackage && (!editingProvider || source.type === "simple-builder")) {
 				await saveProviderInstallation(
 					{ ...record, status: "package-installed", packageFileCount: pendingPackage.fileCount, packageSize: pendingPackage.archiveSize, expandedSize: pendingPackage.expandedSize },
 					{ providerId: manifest.id, version: manifest.version, files: pendingPackage.files, installedAt: now }
@@ -1106,6 +1111,7 @@ export default function ProviderManagerPanel() {
 								<div className="provider-simple-section"><strong>Authentication</strong><div className="provider-simple-grid">
 									<label>Authentication<select value={simpleDraft.authType} onChange={(event) => setSimpleDraft((v) => ({ ...v, authType: event.target.value }))}><option value="none">None</option><option value="api-key">API key</option><option value="bearer">Bearer token</option></select></label>
 									{simpleDraft.authType !== "none" && <label>Credential field ID<input value={simpleDraft.authFieldName} onChange={(event) => setSimpleDraft((v) => ({ ...v, authFieldName: event.target.value }))} /></label>}
+									{simpleDraft.authType === "api-key" && <label>API key header<input value={simpleDraft.authHeader} onChange={(event) => setSimpleDraft((v) => ({ ...v, authHeader: event.target.value }))} placeholder="X-API-Key" /></label>}
 								</div><p>Credentials are requested at connection time and are not saved in the Provider Registry.</p></div>
 								<button type="button" className="provider-validate-button" onClick={generateSimpleManifest}>Generate Provider Configuration</button>
 							</div>
@@ -1153,8 +1159,8 @@ export default function ProviderManagerPanel() {
 								<div><span>Version</span><b>{pendingManifest.manifest.version}</b></div>
 								<div><span>Runtime</span><b>{pendingManifest.manifest.runtime.type.toUpperCase()}</b></div>
 								<div><span>Capabilities</span><b>{Object.entries(pendingManifest.manifest.capabilities).filter(([, enabled]) => enabled === true).map(([key]) => key).join(", ") || "None declared"}</b></div>
-								<div><span>Source</span><b>{pendingManifest.source.type === "url" ? (pendingManifest.source.updateTracking ? "Remote URL, tracked" : "Remote URL, one-time") : pendingManifest.source.type === "file" ? pendingManifest.source.name : "Manual"}</b></div>
-								<p><AlertCircle size={14} /> {pendingPackage ? "The package will be stored locally after ZIP, path, size and CRC validation. Code execution stays disabled until the sandbox runtime is available." : "This registers metadata only. No provider code is downloaded or executed."}</p>
+								<div><span>Source</span><b>{pendingManifest.source.type === "url" ? (pendingManifest.source.updateTracking ? "Remote URL, tracked" : "Remote URL, one-time") : pendingManifest.source.type === "file" ? pendingManifest.source.name : pendingManifest.source.type === "simple-builder" ? "Simple Builder · REST adapter" : "Manual"}</b></div>
+								<p><AlertCircle size={14} /> {pendingPackage && pendingManifest.source.type === "simple-builder" ? "PMM generated a JavaScript REST adapter. It runs only inside the provider sandbox, and network requests require explicit permission." : pendingPackage ? "The package will be stored locally after ZIP, path, size and CRC validation. Code execution stays disabled until you choose Run." : "This registers metadata only. No provider code is downloaded or executed."}</p>
 								{pendingPackage && <div><span>Package files</span><b>{pendingPackage.fileCount} files · {(pendingPackage.expandedSize / 1024).toFixed(1)} KB expanded</b></div>}
 								<button type="button" className="provider-confirm-button" onClick={confirmAddProvider} disabled={busy}>{busy ? "Saving..." : editingProvider ? "Save Changes" : "Add to Provider Registry"}</button>
 							</div>
