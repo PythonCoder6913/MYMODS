@@ -47,6 +47,16 @@ const TOOL_DEFINITIONS = [
 		}
 	},
 	{
+		name: "delete_memory",
+		description: "Delete an existing permitted memory. Requires Change permission.",
+		inputSchema: {
+			type: "object",
+			properties: { memoryId: { type: "string", minLength: 1 } },
+			required: ["memoryId"],
+			additionalProperties: false
+		}
+	},
+	{
 		name: "update_memory",
 		description: "Update an existing permitted memory. Requires Change permission.",
 		inputSchema: {
@@ -100,6 +110,12 @@ function validateArguments(name, args) {
 	if (name === "get_memory" && (typeof args.memoryId !== "string" || !args.memoryId.trim())) {
 		throw new Error("memoryId must be a non-empty string.");
 	}
+	if (name === "delete_memory" && (typeof args.memoryId !== "string" || !args.memoryId.trim())) {
+		throw new Error("memoryId must be a non-empty string.");
+	}
+	if (name === "search_memories" && args.limit !== undefined && (!Number.isInteger(args.limit) || args.limit < 1 || args.limit > 20)) {
+		throw new Error("limit must be an integer between 1 and 20.");
+	}
 	if (name === "create_memory") {
 		if (typeof args.projectId !== "string" || !args.projectId.trim()) throw new Error("projectId is required.");
 		if (typeof args.title !== "string" || !args.title.trim()) throw new Error("title is required.");
@@ -132,6 +148,9 @@ async function invokeTool(connectionId, name, args) {
 	}
 	if (name === "get_memory") {
 		return getConnectionMemory(connectionId, args.memoryId);
+	}
+	if (name === "delete_memory") {
+		return changeConnectionMemory(connectionId, "delete", args);
 	}
 	if (name === "create_memory") {
 		return changeConnectionMemory(connectionId, "create", args);
