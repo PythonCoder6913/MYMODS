@@ -1,5 +1,8 @@
 .provider-manager{display:flex;flex-direction:column;gap:16px;margin-top:28px}
-.provider-heading-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}\n.provider-sample-button{display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:9px 12px;border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--text);font:inherit;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap}\n.provider-sample-button:hover{background:var(--surface-hover);border-color:var(--accent)}\n.provider-manager-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}
+.provider-heading-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.provider-sample-button{display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:9px 12px;border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--text);font:inherit;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap}
+.provider-sample-button:hover{background:var(--surface-hover);border-color:var(--accent)}
+.provider-manager-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}
 .provider-manager-heading h2{margin:0 0 6px;color:var(--text);font-size:15px}
 .provider-manager-heading p{max-width:520px;margin:0;color:var(--muted);font-size:12px;line-height:1.55}
 .provider-add-button,.provider-empty-action,.provider-confirm-button{display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:9px 12px;border:1px solid var(--accent);border-radius:7px;background:var(--accent);color:#fff;font:inherit;font-size:12px;font-weight:650;cursor:pointer;white-space:nowrap}
