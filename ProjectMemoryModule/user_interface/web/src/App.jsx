@@ -6,6 +6,7 @@ import {
 	History as HistoryIcon,
 	Brain,
 	Plus,
+	Plug,
 	ChevronDown,
 	ChevronRight,
 	Database,
@@ -26,6 +27,7 @@ import { projectRepository } from "./storage/projectRepository";
 import { getLocalStorageOverview } from "./storage/storageProvider";
 import ProviderManagerPanel from "./ProviderManagerPanel";
 import HowToUsePage from "./HowToUsePage";
+import ConnectionsPage from "./ConnectionsPage";
 import {
 	initializeGlobalHistory,
 	getGlobalHistory,
@@ -244,6 +246,13 @@ function App() {
 					>
 						<LayoutDashboard aria-hidden="true" />
 						Dashboard
+					</button>
+
+					<button
+								{page === "Connections" && <ConnectionsPage />}
+					>
+						<Plug aria-hidden="true" />
+						Connections
 					</button>
 
 
