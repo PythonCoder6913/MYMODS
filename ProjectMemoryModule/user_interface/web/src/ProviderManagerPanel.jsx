@@ -286,6 +286,9 @@ export default function ProviderManagerPanel() {
 				name: staged[0].name,
 				version: staged[0].version,
 				stagedAt: staged[0].stagedAt,
+				manifest: staged[0].manifest,
+				permissions: staged[0].permissions || {},
+				runtime: staged[0].runtime,
 			} : null);
 		} catch (loadFailure) {
 			setLoadError(loadFailure.message || "Could not load Provider Registry.");
@@ -483,6 +486,43 @@ export default function ProviderManagerPanel() {
 		}
 	}
 
+	async function prepareStagedProvider() {
+		if (!stagedCandidate || migrationBusy) return;
+		if (stagedCandidate.runtime !== "javascript") {
+			setError("The JavaScript sandbox currently supports JavaScript replacement providers only.");
+			return;
+		}
+		if (runtimeInstances.current.has(stagedCandidate.id)) {
+			setError("The replacement provider is already running. Use Connect replacement to continue.");
+			return;
+		}
+		setError("");
+		setMessage("Preparing the replacement provider sandbox...");
+		try {
+			const { getProviderStaging } = await import("./storage/providerRegistry");
+			const staged = await getProviderStaging(stagedCandidate.id);
+			if (!staged?.packageRecord?.files) throw new Error("The staged provider package is missing. Import it again.");
+			const grantedPermissions = await getProviderPermissions(staged.id);
+			const runtime = createJavaScriptProviderRuntime({
+				manifest: staged.manifest,
+				files: staged.packageRecord.files,
+				grantedPermissions,
+				permissionHandlers: createProviderPermissionHandlers(staged),
+			});
+			runtimeInstances.current.set(staged.id, runtime);
+			await runtime.initialize();
+			setRuntimeStates((current) => ({ ...current, [staged.id]: "running" }));
+			setConnectionStates((current) => ({ ...current, [staged.id]: "disconnected" }));
+			setMessage(staged.name + " is ready. Review its permissions, then connect it.");
+		} catch (prepareError) {
+			runtimeInstances.current.get(stagedCandidate.id)?.dispose();
+			runtimeInstances.current.delete(stagedCandidate.id);
+			setRuntimeStates((current) => ({ ...current, [stagedCandidate.id]: "error" }));
+			setError(prepareError.message || "Could not prepare the replacement provider.");
+			setMessage("");
+		}
+	}
+
 	async function migrateToStagedProvider() {
 		if (!stagedCandidate || providers.length !== 1 || migrationBusy) return;
 		const sourceProvider = providers[0];
@@ -507,19 +547,11 @@ export default function ProviderManagerPanel() {
 			if (staged.manifest.capabilities?.upload !== true || staged.manifest.capabilities?.download !== true) {
 				throw new Error("The replacement provider must declare both upload and download capabilities.");
 			}
-			if ((staged.manifest.authentication?.methods || []).some((item) => item.type !== "none")) {
-				throw new Error("This replacement declares authentication. Candidate authentication must be completed before migration; this migration step currently supports no-auth providers only.");
+			candidateRuntime = runtimeInstances.current.get(staged.id);
+			if (!candidateRuntime || connectionStates[staged.id] !== "connected") {
+				throw new Error("Prepare and connect the replacement provider first. Its permissions and authentication must be approved before migration.");
 			}
-			const candidateRuntimePermissions = [];
-			candidateRuntime = createJavaScriptProviderRuntime({
-				manifest: staged.manifest,
-				files: staged.packageRecord.files,
-				grantedPermissions: candidateRuntimePermissions,
-				permissionHandlers: createProviderPermissionHandlers(staged),
-			});
-			await candidateRuntime.initialize();
-			const connectResult = await candidateRuntime.invoke("connect", {});
-			if (connectResult?.connected !== true && connectResult?.ok !== true) throw new Error("Replacement provider did not confirm a successful connection.");
+			const candidateRuntimePermissions = await getProviderPermissions(staged.id);
 			setMessage("Reading the complete workspace from the current provider...");
 			const sourceBundle = await sourceRuntime.invoke("download");
 			validateWorkspaceBundle(sourceBundle);
@@ -722,9 +754,9 @@ export default function ProviderManagerPanel() {
 			return;
 		}
 		const methods = provider.manifest.authentication?.methods || [{ type: "none", label: "No authentication required" }];
-		const usableMethods = methods.filter((item) => item.type === "manual" || item.type === "none");
+		const usableMethods = methods.filter((item) => ["manual", "none", "oauth2"].includes(item.type));
 		if (!usableMethods.length) {
-			setError("This provider only declares OAuth authentication. The OAuth callback flow is not available yet, so PMM has not attempted to connect.");
+			setError("This provider declares an authentication method that PMM does not support.");
 			return;
 		}
 		setAuthProvider(provider);
@@ -894,9 +926,36 @@ export default function ProviderManagerPanel() {
 			{loadError && <p className="provider-message error"><AlertCircle size={15} />{loadError}</p>}
 			{stagedCandidate && providers.length === 1 && (
 				<div className="provider-message success">
-					<span>Replacement staged: {stagedCandidate.name} v{stagedCandidate.version}. Current provider remains active until verification succeeds.</span>
-					<button type="button" onClick={migrateToStagedProvider} disabled={migrationBusy}>{migrationBusy ? "Migrating..." : "Start Provider Migration"}</button>
-					<button type="button" onClick={async () => { await removeProviderStaging(stagedCandidate.id); setStagedCandidate(null); setMessage("Staged replacement discarded."); }} disabled={migrationBusy}>Discard</button>
+					<div className="provider-staged-summary">
+						<strong>Replacement staged: {stagedCandidate.name} v{stagedCandidate.version}</strong>
+						<span>Current provider remains active until verification succeeds.</span>
+					</div>
+					<div className="provider-staged-actions">
+						{!runtimeStates[stagedCandidate.id] || runtimeStates[stagedCandidate.id] === "stopped" || runtimeStates[stagedCandidate.id] === "error" ? (
+							<button type="button" onClick={prepareStagedProvider} disabled={migrationBusy}>Run replacement</button>
+						) : (
+							<>
+								{connectionStates[stagedCandidate.id] !== "connected" ? (
+									<button type="button" onClick={() => toggleProviderConnection(stagedCandidate)}>Connect replacement</button>
+								) : (
+									<button type="button" onClick={migrateToStagedProvider} disabled={migrationBusy}>{migrationBusy ? "Migrating..." : "Start Provider Migration"}</button>
+								)}
+								<button type="button" onClick={() => openPermissions(stagedCandidate)} disabled={migrationBusy}>Permissions</button>
+								<button type="button" onClick={() => toggleProviderRuntime(stagedCandidate)} disabled={migrationBusy}>Stop</button>
+							</>
+						)}
+						<button type="button" onClick={async () => {
+							if (runtimeInstances.current.has(stagedCandidate.id)) {
+								runtimeInstances.current.get(stagedCandidate.id).dispose();
+								runtimeInstances.current.delete(stagedCandidate.id);
+							}
+							await removeProviderStaging(stagedCandidate.id);
+							setRuntimeStates((current) => { const next = { ...current }; delete next[stagedCandidate.id]; return next; });
+							setConnectionStates((current) => { const next = { ...current }; delete next[stagedCandidate.id]; return next; });
+							setStagedCandidate(null);
+							setMessage("Staged replacement discarded.");
+						}} disabled={migrationBusy}>Discard</button>
+					</div>
 				</div>
 			)}
 			{providers.length > 1 && <p className="provider-message error"><AlertCircle size={15} />This browser has multiple providers from an older setup. Remove all but one before using Storage. Existing provider records are kept until you remove them.</p>}
