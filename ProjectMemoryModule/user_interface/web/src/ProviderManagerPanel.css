@@ -28,6 +28,14 @@
 .provider-message svg{flex:0 0 auto;margin-top:1px}
 .provider-message.success{background:var(--success-soft);color:var(--success)}
 .provider-message.error{background:var(--danger-soft);color:var(--danger)}
+.provider-staged-summary{display:flex;flex-direction:column;gap:2px;min-width:180px;flex:1}
+.provider-staged-summary strong{font-size:12px;font-weight:650}
+.provider-staged-summary span{font-size:11px;opacity:.88}
+.provider-staged-actions{display:flex;align-items:center;justify-content:flex-end;gap:6px;flex-wrap:wrap;margin-left:auto}
+.provider-staged-actions button{border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);padding:6px 9px;font-size:11px;font-weight:600;cursor:pointer}
+.provider-staged-actions button:hover:not(:disabled){border-color:var(--accent);color:var(--accent)}
+.provider-staged-actions button:disabled{opacity:.55;cursor:not-allowed}
+
 .provider-modal-backdrop{position:fixed;inset:0;z-index:1100;display:grid;place-items:center;padding:18px;background:rgba(0,0,0,.58)}
 .provider-installer-modal{display:flex;flex-direction:column;gap:14px;width:min(620px,100%);max-height:min(88vh,850px);overflow:auto;padding:20px;border:1px solid var(--border);border-radius:12px;background:var(--surface);color:var(--text);box-shadow:0 20px 65px rgba(0,0,0,.3)}
 .provider-modal-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
