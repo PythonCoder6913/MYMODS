@@ -172,3 +172,108 @@
 	line-height: 1.5;
 	color: var(--muted);
 }
+
+
+/* Clear active-provider replacement flow */
+.provider-manager-heading > div:first-child p {
+	max-width: 650px;
+	line-height: 1.6;
+}
+.provider-add-button {
+	min-width: 148px;
+}
+.provider-list-heading {
+	margin-top: 25px;
+}
+.provider-state-active {
+	padding: 4px 8px;
+	border-radius: 999px;
+	background: var(--success-soft);
+	color: var(--success);
+	font-size: 10px;
+	font-weight: 700;
+}
+.provider-runtime-state {
+	color: var(--muted);
+	font-size: 10px;
+}
+.provider-staged-summary {
+	display: flex;
+	flex-direction: column;
+	gap: 7px;
+	width: 100%;
+}
+.provider-staged-summary > strong {
+	color: var(--text);
+	font-size: 14px;
+}
+.provider-staged-summary > span {
+	color: var(--muted);
+	font-size: 12px;
+	line-height: 1.5;
+}
+.provider-migration-steps {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: 9px;
+	margin-top: 9px;
+}
+.provider-migration-step {
+	display: flex;
+	align-items: flex-start;
+	gap: 9px;
+	min-width: 0;
+	padding: 11px;
+	border: 1px solid var(--border);
+	border-radius: 8px;
+	background: var(--surface);
+	color: var(--muted);
+}
+.provider-migration-step > span {
+	display: grid;
+	place-items: center;
+	width: 22px;
+	height: 22px;
+	flex: 0 0 22px;
+	border-radius: 50%;
+	background: var(--surface-hover);
+	color: var(--text);
+	font-size: 11px;
+	font-weight: 700;
+}
+.provider-migration-step > div {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: 5px;
+	min-width: 0;
+}
+.provider-migration-step strong {
+	color: var(--text);
+	font-size: 11px;
+	line-height: 1.4;
+}
+.provider-migration-step small {
+	color: var(--muted);
+	font-size: 10px;
+	line-height: 1.45;
+}
+.provider-migration-step > svg {
+	flex: 0 0 auto;
+	margin-top: 3px;
+	color: var(--muted);
+}
+.provider-migration-step.complete {
+	border-color: var(--success);
+	background: color-mix(in srgb, var(--success-soft) 35%, var(--surface));
+}
+.provider-migration-step.complete > span,
+.provider-migration-step.complete > svg {
+	background: var(--success-soft);
+	color: var(--success);
+}
+@media (max-width: 760px) {
+	.provider-migration-steps {
+		grid-template-columns: 1fr;
+	}
+}
