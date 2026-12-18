@@ -208,7 +208,7 @@ export function createMcpConnectionAdapter({ connectionId }) {
 						const result = await invokeTool(connectionId, name, params.arguments || {});
 						return rpcResult(id, {
 							content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
-							structuredContent: result,
+							structuredContent: Array.isArray(result) ? { memories: result } : result,
 							isError: false
 						});
 					} catch (toolError) {
