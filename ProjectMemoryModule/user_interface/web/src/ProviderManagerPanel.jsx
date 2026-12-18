@@ -920,14 +920,14 @@ export default function ProviderManagerPanel() {
 			<div className="provider-manager-heading">
 				<div>
 					<h2>Storage Providers</h2>
-					<p>Use one Storage Provider at a time. You can replace it whenever needed; PMM does not replicate the workspace across multiple providers.</p>
+					<p>One provider is active at a time. To change it, stage a replacement, verify the copied workspace, then switch over.</p>
 				</div>
 				<div className="provider-heading-actions">
 					<button type="button" className="provider-sample-button" onClick={downloadSampleProvider}>
 						<ArrowDownToLine size={15} /> Download Sample
 					</button>
-					<button type="button" className="provider-add-button" onClick={openInstaller} disabled={providers.length > 0} title={providers.length > 0 ? "Remove the current provider before adding another." : "Add one Storage Provider"}>
-						<Plus size={16} /> {providers.length > 0 ? "Provider Installed" : "Add Provider"}
+					<button type="button" className="provider-add-button" onClick={openInstaller} title={providers.length > 0 ? "Stage a replacement without removing the active provider." : "Add your first Storage Provider"}>
+						<Plus size={16} /> {providers.length > 0 ? "Replace Provider" : "Add Provider"}
 					</button>
 				</div>
 			</div>
@@ -941,8 +941,13 @@ export default function ProviderManagerPanel() {
 			{stagedCandidate && providers.length === 1 && (
 				<div className="provider-message success">
 					<div className="provider-staged-summary">
-						<strong>Replacement staged: {stagedCandidate.name} v{stagedCandidate.version}</strong>
-						<span>Current provider remains active until verification succeeds.</span>
+						<strong>Replacement ready: {stagedCandidate.name} v{stagedCandidate.version}</strong>
+						<span>The current provider stays active until the new provider passes a full read-back verification.</span>
+						<div className="provider-migration-steps">
+							<div className="provider-migration-step complete"><span>1</span><div><strong>Package staged</strong><small>Replacement package is stored locally.</small></div><Check size={15} /></div>
+							<div className={runtimeStates[stagedCandidate.id] === "running" ? "provider-migration-step complete" : "provider-migration-step"}><span>2</span><div><strong>Run and connect replacement</strong><small>{runtimeStates[stagedCandidate.id] === "running" ? connectionStates[stagedCandidate.id] === "connected" ? "Replacement is running and connected." : "Running. Connect it to continue." : "Review permissions, then start its sandbox."}</small></div>{runtimeStates[stagedCandidate.id] === "running" && connectionStates[stagedCandidate.id] === "connected" ? <Check size={15} /> : null}</div>
+							<div className="provider-migration-step"><span>3</span><div><strong>Verify and switch</strong><small>PMM uploads the workspace, downloads it back, compares it, then activates the replacement.</small></div><RefreshCw size={15} /></div>
+						</div>
 					</div>
 					<div className="provider-staged-actions">
 						<button type="button" onClick={() => openPermissions(stagedCandidate)} disabled={migrationBusy}>Permissions</button>
@@ -998,7 +1003,8 @@ export default function ProviderManagerPanel() {
 							<div className="provider-card-main">
 								<div className="provider-card-title">
 									<strong>{provider.name}</strong>
-									<span className="provider-state">{provider.status === "manifest-imported" ? "Manifest imported" : provider.status}</span>
+									<span className="provider-state provider-state-active">Active storage</span>
+									<span className="provider-runtime-state">{runtimeStates[provider.id] === "running" ? connectionStates[provider.id] === "connected" ? "Running · Connected" : "Running · Disconnected" : "Runtime stopped"}</span>
 								</div>
 								<p>{provider.description || "No description provided."}</p>
 								<div className="provider-card-meta">
