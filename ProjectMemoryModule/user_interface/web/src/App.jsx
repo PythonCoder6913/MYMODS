@@ -249,7 +249,8 @@ function App() {
 					</button>
 
 					<button
-								{page === "Connections" && <ConnectionsPage />}
+						className={`nav-item ${page === "Connections" ? "active" : ""}`}
+						onClick={() => navigate("Connections")}
 					>
 						<Plug aria-hidden="true" />
 						Connections
@@ -476,12 +477,7 @@ function App() {
 									/>
 								)}
 
-								{page === "Connections" && (
-									<PlaceholderPage
-										title="Connections"
-										description="Manage AI connections, access permissions and integrations."
-									/>
-								)}
+								{page === "Connections" && <ConnectionsPage />}
 							</>
 						)}
 					</div>
