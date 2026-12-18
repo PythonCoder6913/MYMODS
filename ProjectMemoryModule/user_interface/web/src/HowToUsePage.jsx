@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Search, Info, ChevronRight, BookOpen, Package, Code2, ShieldCheck, Upload, Download, ArrowLeftRight, CircleHelp } from "lucide-react";
+import { Search, Info, ChevronRight, BookOpen, CircleHelp } from "lucide-react";
 import "./HowToUsePage.css";
 
 const topics = [
