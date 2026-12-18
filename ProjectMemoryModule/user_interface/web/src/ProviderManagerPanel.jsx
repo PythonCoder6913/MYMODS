@@ -116,6 +116,15 @@ const SAMPLE_PROVIDER_SOURCE = `(() => {
 	};
 })();`;
 
+function stableSerialize(value) {
+	if (Array.isArray(value)) return "[" + value.map(stableSerialize).join(",") + "]";
+	if (value && typeof value === "object") {
+		const keys = Object.keys(value).sort();
+		return "{" + keys.map((key) => JSON.stringify(key) + ":" + stableSerialize(value[key])).join(",") + "}";
+	}
+	return JSON.stringify(value);
+}
+
 function crc32(bytes) {
 	let crc = 0xffffffff;
 	for (let i = 0; i < bytes.length; i += 1) {
@@ -478,6 +487,10 @@ export default function ProviderManagerPanel() {
 		if (!stagedCandidate || providers.length !== 1 || migrationBusy) return;
 		const sourceProvider = providers[0];
 		const sourceRuntime = runtimeInstances.current.get(sourceProvider.id);
+		if (sourceProvider.manifest.capabilities?.download !== true) {
+			setError("The current provider does not declare the download capability required for migration.");
+			return;
+		}
 		if (!sourceRuntime || connectionStates[sourceProvider.id] !== "connected") {
 			setError("Run and connect the current provider before starting migration.");
 			return;
@@ -491,6 +504,9 @@ export default function ProviderManagerPanel() {
 			const { getProviderStaging } = await import("./storage/providerRegistry");
 			const staged = await getProviderStaging(stagedCandidate.id);
 			if (!staged || staged.runtime !== "javascript") throw new Error("The staged provider package is missing or its runtime is not supported.");
+			if (staged.manifest.capabilities?.upload !== true || staged.manifest.capabilities?.download !== true) {
+				throw new Error("The replacement provider must declare both upload and download capabilities.");
+			}
 			if ((staged.manifest.authentication?.methods || []).some((item) => item.type !== "none")) {
 				throw new Error("This replacement declares authentication. Candidate authentication must be completed before migration; this migration step currently supports no-auth providers only.");
 			}
@@ -513,7 +529,7 @@ export default function ProviderManagerPanel() {
 			setMessage("Downloading the replacement copy for integrity verification...");
 			const verifiedBundle = await candidateRuntime.invoke("download");
 			validateWorkspaceBundle(verifiedBundle);
-			if (JSON.stringify(sourceBundle) !== JSON.stringify(verifiedBundle)) throw new Error("Verification failed: the downloaded data does not exactly match the source bundle. The current provider remains active.");
+			if (stableSerialize(sourceBundle) !== stableSerialize(verifiedBundle)) throw new Error("Verification failed: the downloaded data does not exactly match the source bundle. The current provider remains active.");
 			const newRecord = {
 				id: staged.id, name: staged.name, description: staged.description || "",
 				version: staged.version, author: staged.author || "Unknown",
