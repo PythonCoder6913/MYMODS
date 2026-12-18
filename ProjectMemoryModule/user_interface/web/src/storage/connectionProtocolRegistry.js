@@ -1,4 +1,5 @@
 import { createMcpConnectionAdapter } from "./mcpConnectionAdapter";
+import { createPmmConnectionSdk } from "./connectionSdkAdapter";
 
 const PROTOCOLS = {
 	mcp: {
@@ -17,8 +18,9 @@ const PROTOCOLS = {
 	sdk: {
 		id: "sdk",
 		name: "PMM SDK",
-		status: "planned",
-		transport: "in-process"
+		status: "adapter-available",
+		transport: "in-process",
+		createAdapter: (connection) => createPmmConnectionSdk({ connectionId: connection.id })
 	}
 };
 
