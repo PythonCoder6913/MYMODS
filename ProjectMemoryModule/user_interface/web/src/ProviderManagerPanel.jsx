@@ -272,6 +272,8 @@ export default function ProviderManagerPanel() {
 	const [replaceMode, setReplaceMode] = useState(false);
 	const [stagedCandidate, setStagedCandidate] = useState(null);
 	const [migrationBusy, setMigrationBusy] = useState(false);
+	const [builderMode, setBuilderMode] = useState("simple");
+	const [simpleDraft, setSimpleDraft] = useState({ name: "", id: "", version: "1.0.0", description: "", baseUrl: "", uploadPath: "/upload", downloadPath: "/download", authType: "none", authFieldName: "apiKey" });
 
 	async function refreshProviders() {
 		setLoading(true);
@@ -316,6 +318,8 @@ export default function ProviderManagerPanel() {
 		setEditingProvider(null);
 		setPendingPackage(null);
 		setReplaceMode(providers.length > 0);
+		setBuilderMode("simple");
+		setSimpleDraft({ name: "", id: "", version: "1.0.0", description: "", baseUrl: "", uploadPath: "/upload", downloadPath: "/download", authType: "none", authFieldName: "apiKey" });
 		setMessage("");
 		setError("");
 	}
@@ -326,6 +330,8 @@ export default function ProviderManagerPanel() {
 		setMethod("file");
 		setEditingProvider(provider);
 		setManifestText(JSON.stringify(provider.manifest, null, 2));
+		setBuilderMode("simple");
+		setSimpleDraft({ name: provider.manifest.name || "", id: provider.manifest.id || "", version: provider.manifest.version || "1.0.0", description: provider.manifest.description || "", baseUrl: provider.manifest.adapter?.baseUrl || "", uploadPath: provider.manifest.adapter?.upload?.path || "/upload", downloadPath: provider.manifest.adapter?.download?.path || "/download", authType: provider.manifest.adapter?.authentication || "none", authFieldName: provider.manifest.adapter?.credentialField || "apiKey" });
 		setPendingManifest(null);
 		setPendingPackage(null);
 		setMessage("");
@@ -1055,6 +1061,31 @@ export default function ProviderManagerPanel() {
 							<button type="button" onClick={closeInstaller} disabled={busy} aria-label="Close"><X size={18} /></button>
 						</div>
 						<p className="provider-modal-description">{editingProvider ? "Update the installed provider manifest and its declared capabilities or permissions." : replaceMode ? "Stage a replacement .pmm-provider package. The current provider remains active until migration is verified." : "Install one provider from your device, a remote URL, or a pasted JSON manifest."}</p>
+						<div className="provider-builder-switch" role="group" aria-label="Provider builder mode">
+							<button type="button" className={builderMode === "simple" ? "active" : ""} onClick={() => { setBuilderMode("simple"); setPendingManifest(null); setError(""); }}>Simple</button>
+							<button type="button" className={builderMode === "advanced" ? "active" : ""} onClick={() => { setBuilderMode("advanced"); setPendingManifest(null); setError(""); }}>Advanced</button>
+						</div>
+						{builderMode === "simple" ? (
+							<div className="provider-simple-builder">
+								<div className="provider-simple-section"><strong>Provider details</strong><div className="provider-simple-grid">
+									<label>Name<input value={simpleDraft.name} onChange={(event) => setSimpleDraft((v) => ({ ...v, name: event.target.value }))} placeholder="My Cloud Storage" /></label>
+									<label>Provider ID<input value={simpleDraft.id} onChange={(event) => setSimpleDraft((v) => ({ ...v, id: event.target.value }))} placeholder="com.example.storage" disabled={Boolean(editingProvider)} /></label>
+									<label>Version<input value={simpleDraft.version} onChange={(event) => setSimpleDraft((v) => ({ ...v, version: event.target.value }))} /></label>
+									<label>Description<input value={simpleDraft.description} onChange={(event) => setSimpleDraft((v) => ({ ...v, description: event.target.value }))} /></label>
+								</div></div>
+								<div className="provider-simple-section"><strong>REST API connection</strong><div className="provider-simple-grid">
+									<label className="wide">API Base URL<input value={simpleDraft.baseUrl} onChange={(event) => setSimpleDraft((v) => ({ ...v, baseUrl: event.target.value }))} placeholder="https://api.example.com" /></label>
+									<label>Upload endpoint<input value={simpleDraft.uploadPath} onChange={(event) => setSimpleDraft((v) => ({ ...v, uploadPath: event.target.value }))} /></label>
+									<label>Download endpoint<input value={simpleDraft.downloadPath} onChange={(event) => setSimpleDraft((v) => ({ ...v, downloadPath: event.target.value }))} /></label>
+								</div><p>Simple mode currently provides a basic REST endpoint mapping. Custom request and response formats will need further adapter settings.</p></div>
+								<div className="provider-simple-section"><strong>Authentication</strong><div className="provider-simple-grid">
+									<label>Authentication<select value={simpleDraft.authType} onChange={(event) => setSimpleDraft((v) => ({ ...v, authType: event.target.value }))}><option value="none">None</option><option value="api-key">API key</option><option value="bearer">Bearer token</option></select></label>
+									{simpleDraft.authType !== "none" && <label>Credential field ID<input value={simpleDraft.authFieldName} onChange={(event) => setSimpleDraft((v) => ({ ...v, authFieldName: event.target.value }))} /></label>}
+								</div><p>Credentials are requested at connection time and are not saved in the Provider Registry.</p></div>
+								<button type="button" className="provider-validate-button" onClick={() => setError("The Simple Builder form is ready. REST adapter execution will be added in the next implementation step.")}>Generate Provider Configuration</button>
+							</div>
+						) : (
+							<>
 						<div className="provider-import-tabs">
 							<button type="button" className={method === "file" ? "active" : ""} onClick={() => { setMethod("file"); setPendingManifest(null); setError(""); }}><ArrowDownToLine size={15} /> File</button>
 							<button type="button" className={method === "url" ? "active" : ""} onClick={() => { setMethod("url"); setPendingManifest(null); setError(""); }}><Link2 size={15} /> URL</button>
@@ -1085,6 +1116,8 @@ export default function ProviderManagerPanel() {
 							</div>
 						)}
 
+							</>
+						)}
 						{error && <p className="provider-message error"><AlertCircle size={15} />{error}</p>}
 						{message && <p className="provider-message success"><Check size={15} />{message}</p>}
 						{pendingManifest && (
