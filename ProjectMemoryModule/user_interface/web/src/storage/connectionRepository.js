@@ -32,6 +32,21 @@ export async function getAllConnections() {
 	});
 }
 
+export async function getConnectionById(connectionId) {
+	const database = await openDatabase();
+	return new Promise((resolve, reject) => {
+		const transaction = database.transaction(STORE_NAME, "readonly");
+		const request = transaction.objectStore(STORE_NAME).get(connectionId);
+		request.onsuccess = () => resolve(request.result || null);
+		request.onerror = () => reject(request.error || new Error("Could not load connection."));
+		transaction.oncomplete = () => database.close();
+		transaction.onerror = () => {
+			database.close();
+			reject(transaction.error || new Error("Connection lookup failed."));
+		};
+	});
+}
+
 export async function saveConnection(connection) {
 	if (!connection || typeof connection !== "object" || !connection.name?.trim()) {
 		throw new Error("A connection name is required.");
