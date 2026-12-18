@@ -38,6 +38,10 @@ import { createWorkspaceBundle } from "./storage/workspaceBundle";
 import { restoreWorkspaceBundle, validateWorkspaceBundle } from "./storage/workspaceRestore";
 import "./ProviderManagerPanel.css";
 
+const sharedProviderRuntimeInstances = new Map();
+let sharedProviderRuntimeStates = {};
+let sharedProviderConnectionStates = {};
+
 const EMPTY_MANIFEST = `{
   "manifestVersion": 1,
   "id": "com.example.custom-storage",
@@ -260,9 +264,23 @@ export default function ProviderManagerPanel() {
 	const [permissionDraft, setPermissionDraft] = useState([]);
 	const [permissionBusy, setPermissionBusy] = useState(false);
 	const fileInputRef = useRef(null);
-	const runtimeInstances = useRef(new Map());
-	const [runtimeStates, setRuntimeStates] = useState({});
-	const [connectionStates, setConnectionStates] = useState({});
+	const runtimeInstances = useRef(sharedProviderRuntimeInstances);
+	const [runtimeStates, setRuntimeStatesReact] = useState(() => ({ ...sharedProviderRuntimeStates }));
+	const [connectionStates, setConnectionStatesReact] = useState(() => ({ ...sharedProviderConnectionStates }));
+	function setRuntimeStates(update) {
+		setRuntimeStatesReact((current) => {
+			const next = typeof update === "function" ? update(current) : update;
+			sharedProviderRuntimeStates = next;
+			return next;
+		});
+	}
+	function setConnectionStates(update) {
+		setConnectionStatesReact((current) => {
+			const next = typeof update === "function" ? update(current) : update;
+			sharedProviderConnectionStates = next;
+			return next;
+		});
+	}
 	const [authProvider, setAuthProvider] = useState(null);
 	const [authMethodIndex, setAuthMethodIndex] = useState(0);
 	const [authValues, setAuthValues] = useState({});
@@ -303,10 +321,6 @@ export default function ProviderManagerPanel() {
 
 	useEffect(() => {
 		refreshProviders();
-		return () => {
-			for (const runtime of runtimeInstances.current.values()) runtime.dispose();
-			runtimeInstances.current.clear();
-		};
 	}, []);
 
 	function openInstaller() {
@@ -918,16 +932,10 @@ export default function ProviderManagerPanel() {
 		setPermissionBusy(true);
 		try {
 			await saveProviderPermissions(permissionProvider.id, permissionDraft);
-			const activeRuntime = runtimeInstances.current.get(permissionProvider.id);
-			if (activeRuntime) {
-				activeRuntime.dispose();
-				runtimeInstances.current.delete(permissionProvider.id);
-				setRuntimeStates((current) => ({ ...current, [permissionProvider.id]: "stopped" }));
-				setConnectionStates((current) => ({ ...current, [permissionProvider.id]: "disconnected" }));
-				setMessage("Permissions saved. The provider session was stopped so the new grants take effect on its next Run.");
-			} else {
-				setMessage("Provider permissions saved. They will apply the next time its sandbox runs.");
+			if (runtimeInstances.current.has(permissionProvider.id)) {
+				throw new Error("Stop this provider manually before changing its permissions. PMM will not stop a running adapter automatically.");
 			}
+			setMessage("Provider permissions saved. They will apply the next time its sandbox runs.");
 			setPermissionProvider(null);
 		} catch (permissionError) {
 			setError(permissionError.message || "Could not save provider permissions.");
