@@ -451,7 +451,7 @@ export default function ProviderManagerPanel() {
 			inspectManifest(JSON.stringify(manifest), { type: "simple-builder" });
 		} catch (builderError) { setError(builderError.message || "Could not generate provider configuration."); }
 	}
-		async function confirmAddProvider() {
+	async function confirmAddProvider() {
 		if (!pendingManifest || busy) return;
 		setBusy(true);
 		setError("");
