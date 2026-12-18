@@ -1,6 +1,6 @@
 import { handleProviderPrivateStorage } from "./providerPrivateStorage";
 
-const MAX_BODY_SIZE = 1024 * 1024;
+const MAX_BODY_SIZE = 25 * 1024 * 1024;
 const ALLOWED_METHODS = new Set(["GET", "POST", "PUT", "PATCH", "DELETE"]);
 const ALLOWED_HEADERS = new Set(["accept", "content-type", "authorization", "x-api-key", "if-match", "if-none-match"]);
 
@@ -25,7 +25,7 @@ function createNetworkHandler(networkPermission) {
 		let body;
 		if (request.body !== undefined && request.body !== null && method !== "GET" && method !== "DELETE") {
 			body = typeof request.body === "string" ? request.body : JSON.stringify(request.body);
-			if (new TextEncoder().encode(body).length > MAX_BODY_SIZE) throw new Error("Network request body exceeds 1 MB.");
+			if (new TextEncoder().encode(body).length > MAX_BODY_SIZE) throw new Error("Network request body exceeds 25 MB.");
 		}
 		const response = await fetch(url.href, {
 			method,
@@ -37,7 +37,7 @@ function createNetworkHandler(networkPermission) {
 		});
 		const text = await response.text();
 		if (new TextEncoder().encode(text).length > MAX_BODY_SIZE) {
-			throw new Error("Network response exceeds 1 MB.");
+			throw new Error("Network response exceeds 25 MB.");
 		}
 		const responseHeaders = {};
 		for (const name of ["content-type", "etag", "last-modified", "retry-after"]) {
