@@ -426,7 +426,32 @@ export default function ProviderManagerPanel() {
 		}
 	}
 
-	async function confirmAddProvider() {
+	function generateSimpleManifest() {
+		setError("");
+		setMessage("");
+		try {
+			const base = new URL(simpleDraft.baseUrl.trim());
+			if (base.protocol !== "https:" || base.username || base.password) throw new Error("API Base URL must use HTTPS and cannot contain embedded credentials.");
+			if (!simpleDraft.name.trim()) throw new Error("Provider name is required.");
+			if (!/^[a-z0-9]+([.-][a-z0-9]+)+$/.test(simpleDraft.id.trim().toLowerCase())) throw new Error("Provider ID must use reverse-domain format, for example com.example.storage.");
+			if (!/^\\d+\\.\\d+\\.\\d+([+-][0-9A-Za-z.-]+)?$/.test(simpleDraft.version.trim())) throw new Error("Version must use semantic versioning, for example 1.0.0.");
+			if (!simpleDraft.uploadPath.trim().startsWith("/") || !simpleDraft.downloadPath.trim().startsWith("/")) throw new Error("Upload and Download endpoints must start with /.");
+			const credentialId = simpleDraft.authFieldName.trim() || "apiKey";
+			if (simpleDraft.authType !== "none" && !/^[a-z][a-z0-9_]{0,39}$/.test(credentialId)) throw new Error("Credential field ID must be a lowercase identifier.");
+			const manifest = {
+				manifestVersion: 1, id: simpleDraft.id.trim().toLowerCase(), name: simpleDraft.name.trim(), version: simpleDraft.version.trim(),
+				description: simpleDraft.description.trim(), author: { name: "Provider Builder" },
+				runtime: { type: "javascript", entry: "provider.js", apiVersion: "1.0" },
+				capabilities: { upload: true, download: true, sync: false, incrementalSync: false, conflictDetection: false, quotaReporting: false },
+				permissions: { network: { hosts: [base.hostname.toLowerCase()] } },
+				adapter: { type: "rest", baseUrl: base.origin, upload: { method: "POST", path: simpleDraft.uploadPath.trim() }, download: { method: "GET", path: simpleDraft.downloadPath.trim() }, authentication: simpleDraft.authType, credentialField: credentialId }
+			};
+			if (simpleDraft.authType !== "none") manifest.authentication = { methods: [{ type: "manual", label: "API credentials", fields: [{ id: credentialId, label: simpleDraft.authType === "bearer" ? "Access token" : "API key", type: "password", required: true, secret: true }] }] };
+			setManifestText(JSON.stringify(manifest, null, 2));
+			inspectManifest(JSON.stringify(manifest), { type: "simple-builder" });
+		} catch (builderError) { setError(builderError.message || "Could not generate provider configuration."); }
+	}
+		async function confirmAddProvider() {
 		if (!pendingManifest || busy) return;
 		setBusy(true);
 		setError("");
@@ -1082,7 +1107,7 @@ export default function ProviderManagerPanel() {
 									<label>Authentication<select value={simpleDraft.authType} onChange={(event) => setSimpleDraft((v) => ({ ...v, authType: event.target.value }))}><option value="none">None</option><option value="api-key">API key</option><option value="bearer">Bearer token</option></select></label>
 									{simpleDraft.authType !== "none" && <label>Credential field ID<input value={simpleDraft.authFieldName} onChange={(event) => setSimpleDraft((v) => ({ ...v, authFieldName: event.target.value }))} /></label>}
 								</div><p>Credentials are requested at connection time and are not saved in the Provider Registry.</p></div>
-								<button type="button" className="provider-validate-button" onClick={() => setError("The Simple Builder form is ready. REST adapter execution will be added in the next implementation step.")}>Generate Provider Configuration</button>
+								<button type="button" className="provider-validate-button" onClick={generateSimpleManifest}>Generate Provider Configuration</button>
 							</div>
 						) : (
 							<>
