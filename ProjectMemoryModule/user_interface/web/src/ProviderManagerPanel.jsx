@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import {
 	getInstalledProviders,
+	getAllProviderStaging,
 	getProviderPackage,
 	getProviderPermissions,
 	removeProviderRecord,
@@ -266,7 +267,17 @@ export default function ProviderManagerPanel() {
 		setLoading(true);
 		setLoadError("");
 		try {
-			setProviders(await getInstalledProviders());
+			const [installed, staged] = await Promise.all([
+				getInstalledProviders(),
+				getAllProviderStaging(),
+			]);
+			setProviders(installed);
+			setStagedCandidate(staged[0] ? {
+				id: staged[0].id,
+				name: staged[0].name,
+				version: staged[0].version,
+				stagedAt: staged[0].stagedAt,
+			} : null);
 		} catch (loadFailure) {
 			setLoadError(loadFailure.message || "Could not load Provider Registry.");
 		} finally {
@@ -475,6 +486,7 @@ export default function ProviderManagerPanel() {
 		setError("");
 		setMessage("Preparing provider migration...");
 		let candidateRuntime = null;
+		let activated = false;
 		try {
 			const { getProviderStaging } = await import("./storage/providerRegistry");
 			const staged = await getProviderStaging(stagedCandidate.id);
@@ -518,6 +530,7 @@ export default function ProviderManagerPanel() {
 				newPackageRecord: staged.packageRecord,
 				grantedPermissions: candidateRuntimePermissions,
 			});
+			activated = true;
 			setMessage("Replacement provider verified and activated. Requesting deletion of the old provider data...");
 			let deletionError = "";
 			try {
@@ -544,8 +557,21 @@ export default function ProviderManagerPanel() {
 			}
 		} catch (migrationError) {
 			candidateRuntime?.dispose();
-			setError(migrationError.message || "Provider migration failed. The current provider remains active.");
-			setMessage("");
+			if (activated) {
+				try { await sourceRuntime.invoke("disconnect"); } catch {}
+				sourceRuntime.dispose();
+				runtimeInstances.current.delete(sourceProvider.id);
+				runtimeInstances.current.delete(stagedCandidate.id);
+				setRuntimeStates({});
+				setConnectionStates({});
+				await refreshProviders();
+				setStagedCandidate(null);
+				setError("The replacement provider is already active, but post-activation cleanup needs attention: " + (migrationError.message || "unknown error"));
+				setMessage("Provider activation succeeded. Do not retry the migration. Check the active provider and manually verify whether the old remote data was deleted.");
+			} else {
+				setError(migrationError.message || "Provider migration failed. The current provider remains active.");
+				setMessage("");
+			}
 		} finally {
 			setMigrationBusy(false);
 		}
