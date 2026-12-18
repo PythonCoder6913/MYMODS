@@ -136,6 +136,23 @@ export async function buildConnectionMemoryContext(connectionId, query, options 
 }
 
 
+export async function getConnectionMemory(connectionId, memoryId) {
+	const connection = await getConnectionById(connectionId);
+	assertConnectionReadAccess(connection);
+	const memory = await findPermittedMemory(connection, memoryId);
+	const projects = await projectRepository.getAll();
+	return {
+		id: memory.id,
+		projectId: memory.projectId,
+		projectName: projects.find((project) => project.id === memory.projectId)?.name || "Unknown Project",
+		title: memory.title,
+		description: memory.description || "",
+		content: String(memory.content || "").slice(0, 12000),
+		folderId: memory.folderId || "",
+		updatedAt: memory.updatedAt || null
+	};
+}
+
 function assertConnectionChangeAccess(connection) {
 	if (!connection) throw new Error("Connection was not found.");
 	if (!connection.permissions?.change) {
