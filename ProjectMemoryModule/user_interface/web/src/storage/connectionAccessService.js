@@ -134,3 +134,70 @@ export async function buildConnectionMemoryContext(connectionId, query, options 
 		memories
 	};
 }
+
+
+function assertConnectionChangeAccess(connection) {
+	if (!connection) throw new Error("Connection was not found.");
+	if (!connection.permissions?.change) {
+		throw new Error("This connection does not have Change permission.");
+	}
+	if (!["all", "projects", "memories"].includes(connection.scopeMode)) {
+		throw new Error("The connection has an invalid access scope.");
+	}
+}
+
+async function findPermittedMemory(connection, memoryId) {
+	if (!memoryId) throw new Error("Memory ID is required.");
+	if (connection.scopeMode === "memories" && !(connection.memoryIds || []).includes(memoryId)) {
+		throw new Error("This Memory is outside the connection's permitted scope.");
+	}
+
+	const projects = await projectRepository.getAll();
+	const allowedProjects = connection.scopeMode === "projects"
+		? projects.filter((project) => (connection.projectIds || []).includes(project.id))
+		: projects;
+
+	for (const project of allowedProjects) {
+		const memories = await memoryRepository.getAllMemories(project.id);
+		const memory = memories.find((item) => item.id === memoryId);
+		if (memory) return memory;
+	}
+	throw new Error("Memory was not found within the connection's permitted scope.");
+}
+
+export async function changeConnectionMemory(connectionId, operation, payload = {}) {
+	const connection = await getConnectionById(connectionId);
+	assertConnectionChangeAccess(connection);
+
+	if (operation === "create") {
+		if (connection.scopeMode === "memories") {
+			throw new Error("A connection scoped to selected Memories cannot create new Memories.");
+		}
+		const projectId = payload.projectId;
+		const projects = await projectRepository.getAll();
+		const project = projects.find((item) => item.id === projectId);
+		if (!project) throw new Error("Target Project does not exist.");
+		if (connection.scopeMode === "projects" && !(connection.projectIds || []).includes(projectId)) {
+			throw new Error("Target Project is outside the connection's permitted scope.");
+		}
+		return memoryRepository.createMemory(projectId, {
+			title: payload.title,
+			description: payload.description,
+			content: payload.content,
+			folderId: payload.folderId || ""
+		});
+	}
+
+	if (operation === "update") {
+		const existing = await findPermittedMemory(connection, payload.memoryId);
+		return memoryRepository.updateMemory(existing.projectId, existing.id, payload.changes || {});
+	}
+
+	if (operation === "delete") {
+		const existing = await findPermittedMemory(connection, payload.memoryId);
+		await memoryRepository.deleteMemory(existing.projectId, existing.id);
+		return { deleted: true, memoryId: existing.id };
+	}
+
+	throw new Error("Unsupported Memory change operation.");
+}
