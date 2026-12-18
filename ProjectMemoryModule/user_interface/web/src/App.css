@@ -2479,3 +2479,11 @@ h1 {
 	opacity: .45;
 }
 
+
+
+/* Nested folder tree and drag-and-drop feedback */
+.memory-folder-tree-node > .memory-folder-item{padding-left:calc(10px + var(--folder-depth,0) * 17px)}
+.memory-folder-drop-target{background:color-mix(in srgb,var(--accent) 18%,var(--surface))!important;border-color:var(--accent)!important;box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 32%,transparent);color:var(--accent)!important}
+.memory-card-wrapper[draggable="true"]{cursor:grab;transition:opacity .12s ease,transform .12s ease}
+.memory-card-wrapper.memory-dragging{opacity:.4;transform:scale(.985)}
+.memory-card-wrapper[draggable="true"]:active{cursor:grabbing}
