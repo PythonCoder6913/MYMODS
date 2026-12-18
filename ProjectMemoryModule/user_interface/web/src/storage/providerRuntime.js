@@ -11,7 +11,7 @@ function buildSandboxDocument(source, token, apiVersion) {
 		"    pending.set(id, { resolve, reject });",
 		"    send({ type: 'permission-request', id, permission, payload });",
 		"  });",
-		"  const context = Object.freeze({ apiVersion: " + JSON.stringify(apiVersion) + ", request });",
+		"  const context = Object.freeze({ apiVersion: " + JSON.stringify(apiVersion) + ", request, notifyDisconnected: () => send({ type: 'provider-disconnected' }) });",
 		"  self.addEventListener('message', async (event) => {",
 		"    const message = event.data || {};",
 		"    if (message.type === 'dispose') { self.close(); return; }",
@@ -74,6 +74,7 @@ export function createJavaScriptProviderRuntime({
 	files,
 	grantedPermissions = [],
 	permissionHandlers = {},
+	onDisconnected = () => {},
 	timeoutMs = DEFAULT_TIMEOUT,
 }) {
 	if (!manifest || manifest.runtime?.type !== "javascript") {
@@ -111,6 +112,10 @@ export function createJavaScriptProviderRuntime({
 	const onMessage = async (event) => {
 		if (event.source !== iframe.contentWindow || event.data?.token !== token) return;
 		const message = event.data;
+		if (message.type === "provider-disconnected") {
+			onDisconnected();
+			return;
+		}
 		if (message.type === "runtime-error") {
 			clearTimeout(readyTimer);
 			readyTask?.reject(new Error(message.error || "Provider runtime failed."));
