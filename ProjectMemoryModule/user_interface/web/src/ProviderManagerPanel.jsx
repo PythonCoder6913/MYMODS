@@ -555,11 +555,18 @@ export default function ProviderManagerPanel() {
 			const staged = await getProviderStaging(stagedCandidate.id);
 			if (!staged?.packageRecord?.files) throw new Error("The staged provider package is missing. Import it again.");
 			const grantedPermissions = await getProviderPermissions(staged.id);
-			const runtime = createJavaScriptProviderRuntime({
+			let runtime;
+			runtime = createJavaScriptProviderRuntime({
 				manifest: staged.manifest,
 				files: staged.packageRecord.files,
 				grantedPermissions,
 				permissionHandlers: createProviderPermissionHandlers(staged),
+				onDisconnected: () => {
+					runtime?.dispose();
+					runtimeInstances.current.delete(staged.id);
+					setRuntimeStates((current) => ({ ...current, [staged.id]: "stopped" }));
+					setConnectionStates((current) => ({ ...current, [staged.id]: "disconnected" }));
+				},
 			});
 			runtimeInstances.current.set(staged.id, runtime);
 			await runtime.initialize();
@@ -715,11 +722,18 @@ export default function ProviderManagerPanel() {
 			if (!packageRecord || packageRecord.version !== provider.version) {
 				throw new Error("The installed provider package is missing or does not match this manifest version.");
 			}
-			const runtime = createJavaScriptProviderRuntime({
+			let runtime;
+			runtime = createJavaScriptProviderRuntime({
 				manifest: provider.manifest,
 				files: packageRecord.files,
 				grantedPermissions,
 				permissionHandlers: createProviderPermissionHandlers(provider),
+				onDisconnected: () => {
+					runtime?.dispose();
+					runtimeInstances.current.delete(provider.id);
+					setRuntimeStates((current) => ({ ...current, [provider.id]: "stopped" }));
+					setConnectionStates((current) => ({ ...current, [provider.id]: "disconnected" }));
+				},
 			});
 			runtimeInstances.current.set(provider.id, runtime);
 			await runtime.initialize();
@@ -931,10 +945,10 @@ export default function ProviderManagerPanel() {
 		}
 		setPermissionBusy(true);
 		try {
-			await saveProviderPermissions(permissionProvider.id, permissionDraft);
 			if (runtimeInstances.current.has(permissionProvider.id)) {
 				throw new Error("Stop this provider manually before changing its permissions. PMM will not stop a running adapter automatically.");
 			}
+			await saveProviderPermissions(permissionProvider.id, permissionDraft);
 			setMessage("Provider permissions saved. They will apply the next time its sandbox runs.");
 			setPermissionProvider(null);
 		} catch (permissionError) {
