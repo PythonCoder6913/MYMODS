@@ -25,6 +25,7 @@ import "./App.css";
 import { projectRepository } from "./storage/projectRepository";
 import { getLocalStorageOverview } from "./storage/storageProvider";
 import ProviderManagerPanel from "./ProviderManagerPanel";
+import HowToUsePage from "./HowToUsePage";
 import {
 	initializeGlobalHistory,
 	getGlobalHistory,
@@ -308,6 +309,13 @@ function App() {
 
 				<div className="sidebar-bottom">
 					<button
+						className={`nav-item ${page === "How to use" ? "active" : ""}`}
+						onClick={() => navigate("How to use")}
+					>
+						<Info aria-hidden="true" />
+						How to use
+					</button>
+					<button
 						className={`nav-item ${isSettings ? "active" : ""}`}
 						onClick={() => navigate("Settings")}
 					>
@@ -430,6 +438,8 @@ function App() {
 								)}
 
 								{page === "History" && <HistoryPage onWorkspaceRestored={refreshWorkspace} />}
+
+								{page === "How to use" && <HowToUsePage />}
 
 								{page.startsWith("project:") && currentProject && (
 									<MemoryPage
