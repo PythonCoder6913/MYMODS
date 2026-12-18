@@ -605,6 +605,11 @@ export default function ProviderManagerPanel() {
 			}
 		} catch (migrationError) {
 			candidateRuntime?.dispose();
+			if (!activated) {
+				runtimeInstances.current.delete(stagedCandidate.id);
+				setRuntimeStates((current) => ({ ...current, [stagedCandidate.id]: "stopped" }));
+				setConnectionStates((current) => ({ ...current, [stagedCandidate.id]: "disconnected" }));
+			}
 			if (activated) {
 				try { await sourceRuntime.invoke("disconnect"); } catch {}
 				sourceRuntime.dispose();
@@ -931,16 +936,16 @@ export default function ProviderManagerPanel() {
 						<span>Current provider remains active until verification succeeds.</span>
 					</div>
 					<div className="provider-staged-actions">
+						<button type="button" onClick={() => openPermissions(stagedCandidate)} disabled={migrationBusy}>Permissions</button>
 						{!runtimeStates[stagedCandidate.id] || runtimeStates[stagedCandidate.id] === "stopped" || runtimeStates[stagedCandidate.id] === "error" ? (
 							<button type="button" onClick={prepareStagedProvider} disabled={migrationBusy}>Run replacement</button>
 						) : (
 							<>
 								{connectionStates[stagedCandidate.id] !== "connected" ? (
-									<button type="button" onClick={() => toggleProviderConnection(stagedCandidate)}>Connect replacement</button>
+									<button type="button" onClick={() => toggleProviderConnection(stagedCandidate)} disabled={migrationBusy}>Connect replacement</button>
 								) : (
 									<button type="button" onClick={migrateToStagedProvider} disabled={migrationBusy}>{migrationBusy ? "Migrating..." : "Start Provider Migration"}</button>
 								)}
-								<button type="button" onClick={() => openPermissions(stagedCandidate)} disabled={migrationBusy}>Permissions</button>
 								<button type="button" onClick={() => toggleProviderRuntime(stagedCandidate)} disabled={migrationBusy}>Stop</button>
 							</>
 						)}
