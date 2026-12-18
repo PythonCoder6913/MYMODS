@@ -247,6 +247,21 @@ export async function saveProviderStaging(candidate) {
 	});
 }
 
+export async function getAllProviderStaging() {
+	const database = await openProviderDatabase();
+	return new Promise((resolve, reject) => {
+		const transaction = database.transaction(STAGING_STORE, "readonly");
+		const request = transaction.objectStore(STAGING_STORE).getAll();
+		request.onsuccess = () => resolve((request.result || []).sort((a, b) => String(b.stagedAt || "").localeCompare(String(a.stagedAt || ""))));
+		request.onerror = () => reject(request.error || new Error("Could not read staged providers."));
+		transaction.oncomplete = () => database.close();
+		transaction.onerror = () => {
+			database.close();
+			reject(transaction.error || new Error("Provider staging read failed."));
+		};
+	});
+}
+
 export async function getProviderStaging(providerId) {
 	const database = await openProviderDatabase();
 	return new Promise((resolve, reject) => {
