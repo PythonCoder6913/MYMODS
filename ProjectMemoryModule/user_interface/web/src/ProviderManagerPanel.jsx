@@ -435,7 +435,7 @@ export default function ProviderManagerPanel() {
 			if (base.protocol !== "https:" || base.username || base.password) throw new Error("API Base URL must use HTTPS and cannot contain embedded credentials.");
 			if (!simpleDraft.name.trim()) throw new Error("Provider name is required.");
 			if (!/^[a-z0-9]+([.-][a-z0-9]+)+$/.test(simpleDraft.id.trim().toLowerCase())) throw new Error("Provider ID must use reverse-domain format, for example com.example.storage.");
-			if (!/^\\d+\\.\\d+\\.\\d+([+-][0-9A-Za-z.-]+)?$/.test(simpleDraft.version.trim())) throw new Error("Version must use semantic versioning, for example 1.0.0.");
+			if (!/^[0-9]+[.][0-9]+[.][0-9]+([+-][0-9A-Za-z.-]+)?$/.test(simpleDraft.version.trim())) throw new Error("Version must use semantic versioning, for example 1.0.0.");
 			if (!simpleDraft.uploadPath.trim().startsWith("/") || !simpleDraft.downloadPath.trim().startsWith("/")) throw new Error("Upload and Download endpoints must start with /.");
 			const credentialId = simpleDraft.authFieldName.trim() || "apiKey";
 			if (simpleDraft.authType !== "none" && !/^[a-z][a-z0-9_]{0,39}$/.test(credentialId)) throw new Error("Credential field ID must be a lowercase identifier.");
