@@ -2487,3 +2487,12 @@ h1 {
 .memory-card-wrapper[draggable="true"]{cursor:grab;transition:opacity .12s ease,transform .12s ease}
 .memory-card-wrapper.memory-dragging{opacity:.4;transform:scale(.985)}
 .memory-card-wrapper[draggable="true"]:active{cursor:grabbing}
+
+
+/* Connections catalog and configuration */
+.connections-page{min-width:0}
+.connections-page .connections-heading .eyebrow{margin:0;color:var(--muted);font-size:10px;font-weight:750;letter-spacing:.1em}
+.connections-page .connections-heading .primary-button{display:inline-flex;align-items:center;gap:7px}
+.connection-editor-section>.muted{margin:0;color:var(--muted);font-size:11px}
+.connection-editor-actions .primary-button{display:inline-flex;align-items:center;gap:7px}
+@media(max-width:600px){.connections-page{gap:16px}.connection-editor-section{padding:13px}}
