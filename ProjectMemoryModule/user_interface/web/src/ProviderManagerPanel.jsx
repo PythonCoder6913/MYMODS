@@ -320,7 +320,7 @@ export default function ProviderManagerPanel() {
 		setPendingPackage(null);
 		setReplaceMode(providers.length > 0);
 		setBuilderMode("simple");
-		setSimpleDraft({ name: "", id: "", version: "1.0.0", description: "", baseUrl: "", uploadPath: "/upload", downloadPath: "/download", authType: "none", authFieldName: "apiKey" });
+		setSimpleDraft({ name: "", id: "", version: "1.0.0", description: "", baseUrl: "", uploadPath: "/upload", downloadPath: "/download", authType: "none", authFieldName: "apiKey", authHeader: "X-API-Key" });
 		setMessage("");
 		setError("");
 	}
@@ -445,7 +445,7 @@ export default function ProviderManagerPanel() {
 				runtime: { type: "javascript", entry: "provider.js", apiVersion: "1.0" },
 				capabilities: { upload: true, download: true, sync: false, incrementalSync: false, conflictDetection: false, quotaReporting: false },
 				permissions: { network: { hosts: [base.hostname.toLowerCase()] } },
-				adapter: { type: "rest", baseUrl: base.origin, upload: { method: "POST", path: simpleDraft.uploadPath.trim() }, download: { method: "GET", path: simpleDraft.downloadPath.trim() }, authentication: simpleDraft.authType, credentialField: credentialId, authHeader: simpleDraft.authHeader.trim() || "X-API-Key" }
+				adapter: { type: "rest", baseUrl: base.origin, upload: { method: "POST", path: simpleDraft.uploadPath.trim() }, download: { method: "GET", path: simpleDraft.downloadPath.trim() }, authentication: simpleDraft.authType, credentialField: credentialId, authHeader: "X-API-Key" }
 			};
 			if (simpleDraft.authType !== "none") manifest.authentication = { methods: [{ type: "manual", label: "API credentials", fields: [{ id: credentialId, label: simpleDraft.authType === "bearer" ? "Access token" : "API key", type: "password", required: true, secret: true }] }] };
 			const parsed = validateManifest(manifest);
@@ -1107,11 +1107,11 @@ export default function ProviderManagerPanel() {
 									<label className="wide">API Base URL<input value={simpleDraft.baseUrl} onChange={(event) => setSimpleDraft((v) => ({ ...v, baseUrl: event.target.value }))} placeholder="https://api.example.com" /></label>
 									<label>Upload endpoint<input value={simpleDraft.uploadPath} onChange={(event) => setSimpleDraft((v) => ({ ...v, uploadPath: event.target.value }))} /></label>
 									<label>Download endpoint<input value={simpleDraft.downloadPath} onChange={(event) => setSimpleDraft((v) => ({ ...v, downloadPath: event.target.value }))} /></label>
-								</div><p>Simple mode currently provides a basic REST endpoint mapping. Custom request and response formats will need further adapter settings.</p></div>
+								</div><p>The API must accept the complete PMM workspace as JSON on Upload and return that same workspace structure as JSON on Download. The server must allow browser CORS requests from this PMM site.</p></div>
 								<div className="provider-simple-section"><strong>Authentication</strong><div className="provider-simple-grid">
 									<label>Authentication<select value={simpleDraft.authType} onChange={(event) => setSimpleDraft((v) => ({ ...v, authType: event.target.value }))}><option value="none">None</option><option value="api-key">API key</option><option value="bearer">Bearer token</option></select></label>
 									{simpleDraft.authType !== "none" && <label>Credential field ID<input value={simpleDraft.authFieldName} onChange={(event) => setSimpleDraft((v) => ({ ...v, authFieldName: event.target.value }))} /></label>}
-									{simpleDraft.authType === "api-key" && <label>API key header<input value={simpleDraft.authHeader} onChange={(event) => setSimpleDraft((v) => ({ ...v, authHeader: event.target.value }))} placeholder="X-API-Key" /></label>}
+
 								</div><p>Credentials are requested at connection time and are not saved in the Provider Registry.</p></div>
 								<button type="button" className="provider-validate-button" onClick={generateSimpleManifest}>Generate Provider Configuration</button>
 							</div>
