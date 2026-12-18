@@ -508,6 +508,7 @@ export default function ProviderManagerPanel() {
 					{ ...record, status: "package-installed", packageFileCount: pendingPackage.fileCount, packageSize: pendingPackage.archiveSize, expandedSize: pendingPackage.expandedSize },
 					{ providerId: manifest.id, version: manifest.version, files: pendingPackage.files, installedAt: now }
 				);
+				if (editingProvider && source.type === "simple-builder") await saveProviderPermissions(manifest.id, []);
 			} else {
 				await saveProviderRecord(record);
 			}
