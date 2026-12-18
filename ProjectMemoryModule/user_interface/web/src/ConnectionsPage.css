@@ -62,3 +62,18 @@
 .connection-editor-actions{display:flex;justify-content:flex-end;gap:8px}
 @media(max-width:850px){.connection-catalog-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:600px){.connections-heading{align-items:flex-start;flex-direction:column}.connections-toolbar{align-items:stretch;flex-direction:column}.connections-search{max-width:none;box-sizing:border-box}.connection-catalog-grid,.connection-form-grid,.connection-choice-list{grid-template-columns:1fr}.connection-saved-card{align-items:flex-start}.connections-tabs{width:100%;box-sizing:border-box}.connections-tabs button{flex:1}}
+
+.connection-bridge-panel{display:flex;flex-direction:column;gap:14px;margin:18px 0;padding:16px;border:1px solid var(--border);border-radius:12px;background:var(--surface)}
+.connection-bridge-panel .connection-section-heading h2{display:flex;align-items:center;gap:8px}
+.connection-bridge-form{display:grid;grid-template-columns:minmax(180px,1fr) minmax(220px,1fr) auto;align-items:end;gap:10px}
+.connection-bridge-form label{display:flex;flex-direction:column;gap:6px;color:var(--text);font-size:11px;font-weight:650}
+.connection-bridge-form input{width:100%;min-width:0;box-sizing:border-box;padding:9px 10px;border:1px solid var(--border);border-radius:7px;background:var(--bg);color:var(--text);font:inherit;font-size:12px}
+.connection-bridge-results{display:flex;flex-direction:column;gap:10px;padding:12px;border:1px solid var(--border);border-radius:9px;background:var(--bg)}
+.connection-bridge-results>span{color:var(--muted);font-size:11px}
+.connection-bridge-token{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px;border:1px solid var(--border);border-radius:8px}
+.connection-bridge-token>div{display:flex;min-width:0;flex-direction:column;gap:5px}
+.connection-bridge-token small,.connection-bridge-token code{overflow-wrap:anywhere;color:var(--muted);font-size:10px}
+.connection-bridge-token code{color:var(--text);user-select:all}
+.connection-bridge-token button{display:flex;flex-shrink:0;align-items:center;gap:6px;padding:7px 9px;border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--text);font:inherit;font-size:11px;cursor:pointer}
+.connection-bridge-token button:hover{border-color:var(--accent)}
+@media(max-width:700px){.connection-bridge-form{grid-template-columns:1fr}.connection-bridge-token{align-items:flex-start;flex-direction:column}}
