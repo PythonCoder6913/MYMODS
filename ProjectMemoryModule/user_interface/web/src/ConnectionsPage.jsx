@@ -225,7 +225,7 @@ export default function ConnectionsPage() {
 						<h2>Permissions and retrieval</h2>
 						<div className="connection-permissions">
 							<label><input type="checkbox" checked={form.permissions.read} onChange={(event) => updateForm("permissions", { ...form.permissions, read: event.target.checked })} /><span><strong>Read</strong><small>Search and retrieve permitted Memories.</small></span></label>
-							<label><input type="checkbox" checked={form.permissions.change} onChange={(event) => updateForm("permissions", { ...form.permissions, change: event.target.checked })} /><span><strong>Change</strong><small>Create and update Memories within the permitted scope.</small></span></label>
+							<label><input type="checkbox" checked={form.permissions.change} onChange={(event) => updateForm("permissions", { ...form.permissions, change: event.target.checked })} /><span><strong>Change</strong><small>Create, update and delete Memories within the permitted scope.</small></span></label>
 						</div>
 						<div className="connection-form-grid">
 							<label>Retrieval behavior<select value={form.retrievalMode} onChange={(event) => updateForm("retrievalMode", event.target.value)}><option value="automatic">Automatic retrieval</option><option value="manual">Only when requested</option></select></label>
