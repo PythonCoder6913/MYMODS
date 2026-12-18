@@ -96,6 +96,21 @@ const topics = [
 		]
 	},
 	{
+		id: "local-mcp-bridge",
+		group: "Connections",
+		title: "Set up the Local MCP Bridge",
+		summary: "Connect a local MCP client to a scoped PMM snapshot.",
+		keywords: "mcp bridge localhost sync token bearer chatgpt claude endpoint authentication",
+		content: [
+			{ heading: "What the bridge does", body: "The optional Node.js bridge runs on your own computer. It exposes an MCP Streamable HTTP endpoint on 127.0.0.1 and gives each saved MCP connection its own bearer token. The current bridge is read-only and works with MCP clients running on the same computer." },
+			{ heading: "Start the bridge", body: "Install Node.js 20 or newer. Open a terminal in ProjectMemoryModule/mcp-bridge and run npm start. Keep the terminal running. The server prints a sync token. Treat this token like an administrator password because it can replace the bridge snapshot and issue client tokens." },
+			{ heading: "Sync from PMM", body: "Open Connections, then My connections. In Local MCP Bridge, keep the URL as http://127.0.0.1:8787, paste the sync token printed by the server and choose Sync workspace. PMM sends a snapshot of Projects, Folders and Memories to the local bridge. Only saved MCP connections with Read permission receive client tokens." },
+			{ heading: "Configure the MCP client", body: "After a successful sync, each eligible connection shows its endpoint and a one-time token. Use the endpoint http://127.0.0.1:8787/mcp/{connectionId} and the Authorization header Bearer {connection-token}. Use Copy setup to copy both values. Keep the client token private. A later sync rotates tokens and revokes the previous ones." },
+			{ heading: "Important boundaries", body: "The bridge stores a separate local snapshot in ProjectMemoryModule/mcp-bridge/data/workspace.json. It does not currently write AI changes back into PMM, and its MCP tools are search_memories and get_memory only. Localhost is not reachable by a cloud-hosted AI service. Do not expose this development bridge to the public internet or share the sync token." },
+			{ heading: "If sync fails", body: "Make sure the bridge terminal is still running, the URL and port match, and the sync token is current. The default browser origin is https://pythoncoder6913.github.io. If you host PMM elsewhere, start the bridge with PMM_ALLOWED_ORIGIN set to that exact origin. Browser private-network permission or local firewall settings may also block localhost requests." }
+		]
+	},
+	{
 		id: "data-safety",
 		group: "Storage providers",
 		title: "Backups and data safety",
