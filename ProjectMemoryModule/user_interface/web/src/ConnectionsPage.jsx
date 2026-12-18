@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import {
 	Bot, Plug, Plus, Search, ArrowLeft, Pencil, Trash2, ShieldCheck,
-	Globe, Server, Code2, Check, CircleHelp, X
+	Globe, Server, Code2, Check, CircleHelp, X, KeyRound, Copy, RefreshCw
 } from "lucide-react";
 import { projectRepository } from "./storage/projectRepository";
 import { memoryRepository } from "./storage/memoryRepository";
@@ -56,6 +56,11 @@ export default function ConnectionsPage() {
 	const [editingId, setEditingId] = useState("");
 	const [saving, setSaving] = useState(false);
 	const [formError, setFormError] = useState("");
+	const [bridgeUrl, setBridgeUrl] = useState("http://127.0.0.1:8787");
+	const [bridgeSyncToken, setBridgeSyncToken] = useState("");
+	const [bridgeSyncBusy, setBridgeSyncBusy] = useState(false);
+	const [bridgeError, setBridgeError] = useState("");
+	const [bridgeResult, setBridgeResult] = useState(null);
 
 	async function refresh() {
 		setLoading(true);
@@ -160,6 +165,60 @@ export default function ConnectionsPage() {
 		}
 	}
 
+	async function handleBridgeSync() {
+		setBridgeError("");
+		setBridgeResult(null);
+		let base;
+		try {
+			base = new URL(bridgeUrl.trim());
+			if (base.protocol !== "http:" || !["127.0.0.1", "localhost"].includes(base.hostname)) {
+				throw new Error("For this local bridge, use an http://127.0.0.1 or http://localhost address.");
+			}
+			if (!bridgeSyncToken.trim()) throw new Error("Paste the bridge sync token printed by the local server.");
+		} catch (validationError) {
+			setBridgeError(validationError.message || "Enter a valid local bridge URL.");
+			return;
+		}
+
+		setBridgeSyncBusy(true);
+		try {
+			const loadedProjects = await projectRepository.getAll();
+			const groups = await Promise.all(loadedProjects.map(async (project) => {
+				const [projectFolders, projectMemories] = await Promise.all([
+					memoryRepository.getAllFolders(project.id),
+					memoryRepository.getAllMemories(project.id)
+				]);
+				return { folders: projectFolders, memories: projectMemories };
+			}));
+			const response = await fetch(new URL("/sync", base).toString(), {
+				method: "POST",
+				mode: "cors",
+				credentials: "omit",
+				redirect: "error",
+				headers: {
+					"Content-Type": "application/json",
+					"Authorization": "Bearer " + bridgeSyncToken.trim()
+				},
+				body: JSON.stringify({
+					workspace: {
+						projects: loadedProjects,
+						folders: groups.flatMap((group) => group.folders),
+						memories: groups.flatMap((group) => group.memories)
+					},
+					connections: connections.filter((connection) => connection.protocol === "mcp" && connection.permissions?.read)
+				})
+			});
+			const result = await response.json();
+			if (!response.ok) throw new Error(result.error || "Bridge sync failed with HTTP " + response.status + ".");
+			setBridgeResult(result);
+			setBridgeSyncToken("");
+		} catch (syncError) {
+			setBridgeError(syncError.message || "Could not synchronize with the local bridge.");
+		} finally {
+			setBridgeSyncBusy(false);
+		}
+	}
+
 	async function handleRemove(connection) {
 		if (!window.confirm("Remove the saved configuration for " + connection.name + "? This does not revoke access at the external service.")) return;
 		try {
@@ -250,6 +309,39 @@ export default function ConnectionsPage() {
 				</div>
 				<button className="primary-button" onClick={() => startCreate()}><Plus size={17} /> Add custom</button>
 			</div>
+
+			{view === "list" && (
+				<section className="connection-bridge-panel">
+					<div className="connection-section-heading">
+						<h2><KeyRound size={17} /> Local MCP Bridge</h2>
+						<p>Sync a workspace snapshot to the local bridge and issue separate access tokens for saved MCP connections.</p>
+					</div>
+					<div className="connection-bridge-form">
+						<label>Local bridge URL<input value={bridgeUrl} onChange={(event) => setBridgeUrl(event.target.value)} placeholder="http://127.0.0.1:8787" /></label>
+						<label>One-time sync token<input type="password" value={bridgeSyncToken} onChange={(event) => setBridgeSyncToken(event.target.value)} placeholder="Paste token from the bridge terminal" autoComplete="off" /></label>
+						<button className="primary-button" onClick={handleBridgeSync} disabled={bridgeSyncBusy || !connections.some((connection) => connection.protocol === "mcp" && connection.permissions?.read)}>
+							<RefreshCw size={15} /> {bridgeSyncBusy ? "Syncing..." : "Sync workspace"}
+						</button>
+					</div>
+					<p className="connection-note"><ShieldCheck size={15} /> Sync sends a copy of Projects, Folders and Memories to your own computer. The sync token is not saved by PMM. Only Read-enabled MCP connections receive client tokens.</p>
+					{bridgeError && <p className="connection-form-error">{bridgeError}</p>}
+					{bridgeResult && (
+						<div className="connection-bridge-results">
+							<strong>Bridge synchronized</strong>
+							<span>{bridgeResult.counts?.projects || 0} Projects · {bridgeResult.counts?.folders || 0} Folders · {bridgeResult.counts?.memories || 0} Memories</span>
+							{Object.entries(bridgeResult.connectionTokens || {}).map(([connectionId, token]) => {
+								const connection = connections.find((item) => item.id === connectionId);
+								const endpoint = new URL("/mcp/" + encodeURIComponent(connectionId), bridgeUrl).toString();
+								return <div className="connection-bridge-token" key={connectionId}>
+									<div><strong>{connection?.name || connectionId}</strong><small>{endpoint}</small><code>{token}</code></div>
+									<button type="button" title="Copy MCP endpoint and token" onClick={() => navigator.clipboard.writeText("Endpoint: " + endpoint + "\nAuthorization: Bearer " + token)}><Copy size={15} /> Copy setup</button>
+								</div>;
+							})}
+							<p className="connection-note">Save these client tokens now. They are shown only after sync; the next sync rotates and revokes them.</p>
+						</div>
+					)}
+				</section>
+			)}
 
 			<div className="connections-tabs">
 				<button className={view === "catalog" ? "selected" : ""} onClick={() => setView("catalog")}>Available connections</button>
