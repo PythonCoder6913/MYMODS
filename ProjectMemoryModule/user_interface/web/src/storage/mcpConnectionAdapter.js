@@ -93,13 +93,6 @@ function rpcResult(id, result) {
 	return { jsonrpc: "2.0", id, result };
 }
 
-function textResult(value, structuredContent = value) {
-	return {
-		content: [{ type: "text", text: JSON.stringify(value, null, 2) }],
-		structuredContent
-	};
-}
-
 function validateArguments(name, args) {
 	if (!args || typeof args !== "object" || Array.isArray(args)) {
 		throw new Error("Tool arguments must be an object.");
@@ -178,6 +171,7 @@ export function createMcpConnectionAdapter({ connectionId }) {
 		if (isNotification && typeof message.method !== "string") return null;
 		if (typeof message.method !== "string") return rpcError(id, -32600, "Request method is required.");
 		const params = message.params && typeof message.params === "object" && !Array.isArray(message.params) ? message.params : {};
+		if (isNotification && message.method !== "notifications/initialized") return null;
 
 		try {
 			switch (message.method) {
