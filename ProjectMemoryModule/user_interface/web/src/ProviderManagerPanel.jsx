@@ -880,7 +880,16 @@ export default function ProviderManagerPanel() {
 		setPermissionBusy(true);
 		try {
 			await saveProviderPermissions(permissionProvider.id, permissionDraft);
-			setMessage("Provider permissions saved. New grants apply only to future sandbox sessions.");
+			const activeRuntime = runtimeInstances.current.get(permissionProvider.id);
+			if (activeRuntime) {
+				activeRuntime.dispose();
+				runtimeInstances.current.delete(permissionProvider.id);
+				setRuntimeStates((current) => ({ ...current, [permissionProvider.id]: "stopped" }));
+				setConnectionStates((current) => ({ ...current, [permissionProvider.id]: "disconnected" }));
+				setMessage("Permissions saved. The provider session was stopped so the new grants take effect on its next Run.");
+			} else {
+				setMessage("Provider permissions saved. They will apply the next time its sandbox runs.");
+			}
 			setPermissionProvider(null);
 		} catch (permissionError) {
 			setError(permissionError.message || "Could not save provider permissions.");
