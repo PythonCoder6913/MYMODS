@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import {
 	AlertCircle,
 	ArrowDownToLine,
+	ArrowLeftRight,
 	Check,
 	Cloud,
 	Code2,
@@ -322,7 +323,7 @@ export default function ProviderManagerPanel() {
 	function openEditor(provider) {
 		setReplaceMode(false);
 		setShowInstaller(true);
-		setMethod("manifest");
+		setMethod("file");
 		setEditingProvider(provider);
 		setManifestText(JSON.stringify(provider.manifest, null, 2));
 		setPendingManifest(null);
@@ -927,7 +928,7 @@ export default function ProviderManagerPanel() {
 						<ArrowDownToLine size={15} /> Download Sample
 					</button>
 					<button type="button" className="provider-add-button" onClick={openInstaller} title={providers.length > 0 ? "Stage a replacement without removing the active provider." : "Add your first Storage Provider"}>
-						<Plus size={16} /> {providers.length > 0 ? "Replace Provider" : "Add Provider"}
+						{providers.length > 0 ? <ArrowLeftRight size={16} /> : <Plus size={16} />} {providers.length > 0 ? "Replace Provider" : "Add Provider"}
 					</button>
 				</div>
 			</div>
@@ -1060,10 +1061,10 @@ export default function ProviderManagerPanel() {
 							<button type="button" className={method === "manifest" ? "active" : ""} onClick={() => { setMethod("manifest"); setPendingManifest(null); setError(""); }}><Code2 size={15} /> Manifest</button>
 						</div>
 
-						{!editingProvider && method === "file" && (
+						{method === "file" && (
 							<div className="provider-import-panel">
-								<input ref={fileInputRef} type="file" accept=".json,.pmm-provider,application/json,application/zip" onChange={handleFileImport} />
-								<p>Choose a .pmm-provider ZIP package (maximum 5 MB) or a manifest.json file (maximum 256 KB). {replaceMode ? "Replacement requires a complete .pmm-provider package." : "Package code is stored but not executed."}</p>
+								<input ref={fileInputRef} type="file" accept={editingProvider ? ".json,application/json" : ".json,.pmm-provider,application/json,application/zip"} onChange={handleFileImport} />
+								<p>{editingProvider ? "Choose an updated manifest.json file for this provider (maximum 256 KB). The Provider ID must remain unchanged." : `Choose a .pmm-provider ZIP package (maximum 5 MB) or a manifest.json file (maximum 256 KB). ${replaceMode ? "Replacement requires a complete .pmm-provider package." : "Package code is stored but not executed."}`}</p>
 							</div>
 						)}
 						{!editingProvider && method === "url" && (
