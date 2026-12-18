@@ -90,7 +90,7 @@ export const memoryRepository = {
 		);
 	},
 
-	async createFolder(projectId, name) {
+	async createFolder(projectId, name, parentId = "") {
 		await initializeGlobalHistory();
 
 		const trimmedName = String(name || "").trim();
@@ -105,6 +105,7 @@ export const memoryRepository = {
 			id: crypto.randomUUID(),
 			projectId,
 			name: trimmedName,
+			parentId: parentId || "",
 			createdAt: now,
 			updatedAt: now,
 		};
@@ -114,6 +115,11 @@ export const memoryRepository = {
 			"readwrite",
 			async (transaction) => {
 				await validateProject(transaction, projectId);
+
+				if (folder.parentId) {
+					const parent = await requestToPromise(transaction.objectStore(STORES.FOLDERS).get(folder.parentId));
+					if (!parent || parent.projectId !== projectId) throw new Error("Parent folder not found in this project.");
+				}
 
 				await requestToPromise(
 					transaction.objectStore(STORES.FOLDERS).add(folder)
@@ -205,79 +211,29 @@ export const memoryRepository = {
 
 	async deleteFolder(projectId, id) {
 		await initializeGlobalHistory();
-
-		return runTransaction(
-			HISTORY_TRANSACTION_STORES,
-			"readwrite",
-			async (transaction) => {
-				const folderStore = transaction.objectStore(STORES.FOLDERS);
-				const memoryStore = transaction.objectStore(STORES.MEMORIES);
-
-				const folder = await requestToPromise(folderStore.get(id));
-
-				if (!folder || folder.projectId !== projectId) {
-					throw new Error("Folder not found in this project.");
-				}
-
-				const memories = await requestToPromise(
-					memoryStore.index("folderId").getAll(id)
-				);
-
-				const events = [];
-				const now = new Date().toISOString();
-
-				for (const memory of memories) {
-					if (memory.projectId !== projectId) continue;
-
-					const updated = {
-						...memory,
-						folderId: "",
-						updatedAt: now,
-					};
-
-					await requestToPromise(memoryStore.put(updated));
-
-					events.push(
-						createChangeEvent({
-							entityType: "memory",
-							entityId: memory.id,
-							action: "moved",
-							projectId,
-							before: memory,
-							after: updated,
-							relatedEntities: [
-								{
-									entityType: "folder",
-									entityId: id,
-								},
-							],
-						})
-					);
-				}
-
-				await requestToPromise(folderStore.delete(id));
-
-				events.push(
-					createChangeEvent({
-						entityType: "folder",
-						entityId: id,
-						action: "deleted",
-						projectId,
-						before: folder,
-						after: null,
-					})
-				);
-
-				await appendChangeSet(
-					transaction,
-					events,
-					{
-						projectId,
-						description: `Deleted folder "${folder.name}"`,
-					}
-				);
+		return runTransaction(HISTORY_TRANSACTION_STORES, "readwrite", async (transaction) => {
+			const folderStore = transaction.objectStore(STORES.FOLDERS);
+			const memoryStore = transaction.objectStore(STORES.MEMORIES);
+			const folder = await requestToPromise(folderStore.get(id));
+			if (!folder || folder.projectId !== projectId) throw new Error("Folder not found in this project.");
+			const allFolders = await requestToPromise(folderStore.index("projectId").getAll(projectId));
+			const allMemories = await requestToPromise(memoryStore.index("projectId").getAll(projectId));
+			const events = [];
+			const now = new Date().toISOString();
+			for (const child of allFolders.filter((item) => item.parentId === id)) {
+				const updated = { ...child, parentId: folder.parentId || "", updatedAt: now };
+				await requestToPromise(folderStore.put(updated));
+				events.push(createChangeEvent({ entityType:"folder", entityId:child.id, action:"moved", projectId, before:child, after:updated, relatedEntities:folderRelation(id) }));
 			}
-		);
+			for (const memory of allMemories.filter((item) => item.folderId === id)) {
+				const updated = { ...memory, folderId:"", updatedAt:now };
+				await requestToPromise(memoryStore.put(updated));
+				events.push(createChangeEvent({ entityType:"memory", entityId:memory.id, action:"moved", projectId, before:memory, after:updated, relatedEntities:folderRelation(id) }));
+			}
+			await requestToPromise(folderStore.delete(id));
+			events.push(createChangeEvent({ entityType:"folder", entityId:id, action:"deleted", projectId, before:folder, after:null }));
+			await appendChangeSet(transaction, events, { projectId, description:`Deleted folder "${folder.name}"` });
+		});
 	},
 
 	// PROJECT MEMORIES
