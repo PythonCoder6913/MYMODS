@@ -44,6 +44,8 @@ export default function MemoryPage({
 	});
 
 	const [metadata, setMetadata] = useState(null);
+	const [draggingMemoryId, setDraggingMemoryId] = useState("");
+	const [dropTargetFolderId, setDropTargetFolderId] = useState("");
 
 	useEffect(() => {
 		let cancelled = false;
@@ -104,10 +106,8 @@ export default function MemoryPage({
 		try {
 			setError("");
 
-			const folder = await memoryRepository.createFolder(
-				projectId,
-				name
-			);
+			const parentId = activeFolder === "all" || activeFolder === "unfiled" ? "" : activeFolder;
+			const folder = await memoryRepository.createFolder(projectId, name, parentId);
 
 			setFolders((current) => [...current, folder]);
 			setActiveFolder(folder.id);
@@ -142,7 +142,7 @@ export default function MemoryPage({
 
 	async function deleteFolder(folder) {
 		const confirmed = window.confirm(
-			`Delete "${folder.name}"? Memories inside will be moved to Unfiled.`
+			`Delete "${folder.name}"? Child folders will move up one level. Memories directly inside will move to Unfiled.`
 		);
 
 		if (!confirmed) return;
@@ -152,9 +152,7 @@ export default function MemoryPage({
 
 			await memoryRepository.deleteFolder(projectId, folder.id);
 
-			setFolders((current) =>
-				current.filter((item) => item.id !== folder.id)
-			);
+			setFolders((current) => current.filter((item) => item.id !== folder.id).map((item) => item.parentId === folder.id ? { ...item, parentId: folder.parentId || "" } : item));
 
 			setMemories((current) =>
 				current.map((memory) =>
@@ -401,6 +399,49 @@ export default function MemoryPage({
 		setError("");
 	}
 
+
+	async function handleMemoryDrop(event, folderId) {
+		event.preventDefault();
+		const memoryId = event.dataTransfer.getData("text/plain") || draggingMemoryId;
+		setDropTargetFolderId("");
+		setDraggingMemoryId("");
+		if (!memoryId) return;
+		const memory = memories.find((item) => item.id === memoryId);
+		if (!memory || (memory.folderId || "") === (folderId || "")) return;
+		try {
+			const updated = await memoryRepository.updateMemory(projectId, memoryId, {
+				title: memory.title, description: memory.description || "",
+				content: memory.content || "", folderId: folderId || "",
+			});
+			setMemories((current) => current.map((item) => item.id === updated.id ? updated : item));
+			setSelected((current) => current?.id === updated.id ? updated : current);
+			setError("");
+		} catch (err) { setError(err.message || "Could not move memory."); }
+	}
+
+	function renderFolderTree(parentId = "", depth = 0) {
+		return folders.filter((folder) => (folder.parentId || "") === (parentId || "")).map((folder) => (
+			<div className="memory-folder-tree-node" key={folder.id}>
+				<div
+					className={`memory-folder-item ${activeFolder === folder.id ? "active" : ""} ${dropTargetFolderId === folder.id ? "memory-folder-drop-target" : ""}`}
+					style={{ "--folder-depth": depth }}
+					onDragOver={(event) => { if (draggingMemoryId) { event.preventDefault(); event.dataTransfer.dropEffect = "move"; setDropTargetFolderId(folder.id); } }}
+					onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setDropTargetFolderId(""); }}
+					onDrop={(event) => handleMemoryDrop(event, folder.id)}
+				>
+					<button className="memory-folder-select" onClick={() => { setActiveFolder(folder.id); setSelected(null); setContentMode("view"); }}>
+						<Folder size={17} /><span>{folder.name}</span>
+					</button>
+					<div className="memory-folder-actions">
+						<button className="memory-icon-button" title="Rename folder" onClick={() => renameFolder(folder)}><Pencil size={14} /></button>
+						<button className="memory-icon-button" title="Delete folder" onClick={() => deleteFolder(folder)}><Trash2 size={14} /></button>
+					</div>
+				</div>
+				{renderFolderTree(folder.id, depth + 1)}
+			</div>
+		));
+	}
+
 	const showEditor = editing || creating;
 
 	const activeFolderName =
@@ -458,55 +499,19 @@ export default function MemoryPage({
 					</button>
 
 					<button
-						className={`memory-folder-item ${activeFolder === "unfiled" ? "active" : ""}`}
-						onClick={() => {
-							setActiveFolder("unfiled");
-							setSelected(null);
-							setContentMode("view");
-						}}
+						className={`memory-folder-item ${activeFolder === "unfiled" ? "active" : ""} ${dropTargetFolderId === "__unfiled" ? "memory-folder-drop-target" : ""}`}
+						onClick={() => { setActiveFolder("unfiled"); setSelected(null); setContentMode("view"); }}
+						onDragOver={(event) => { if (draggingMemoryId) { event.preventDefault(); setDropTargetFolderId("__unfiled"); } }}
+						onDragLeave={() => setDropTargetFolderId("")}
+						onDrop={(event) => handleMemoryDrop(event, "")}
 					>
-						<Folder size={17} />
-						<span>Unfiled</span>
+						<Folder size={17} /><span>Unfiled</span>
 					</button>
 
 					<div className="memory-folder-divider" />
 
-					{folders.map((folder) => (
-						<div
-							className={`memory-folder-item ${activeFolder === folder.id ? "active" : ""}`}
-							key={folder.id}
-						>
-							<button
-								className="memory-folder-select"
-								onClick={() => {
-									setActiveFolder(folder.id);
-									setSelected(null);
-									setContentMode("view");
-								}}
-							>
-								<Folder size={17} />
-								<span>{folder.name}</span>
-							</button>
+					{renderFolderTree("")}
 
-							<div className="memory-folder-actions">
-								<button
-									className="memory-icon-button"
-									title="Rename folder"
-									onClick={() => renameFolder(folder)}
-								>
-									<Pencil size={14} />
-								</button>
-
-								<button
-									className="memory-icon-button"
-									title="Delete folder"
-									onClick={() => deleteFolder(folder)}
-								>
-									<Trash2 size={14} />
-								</button>
-							</div>
-						</div>
-					))}
 				</aside>
 
 				<main className="memory-main">
@@ -554,24 +559,6 @@ export default function MemoryPage({
 								placeholder="Write a short description..."
 								rows={3}
 							/>
-
-							<label htmlFor="memory-folder">Folder</label>
-
-							<select
-								id="memory-folder"
-								value={form.folderId}
-								onChange={(event) =>
-									setForm({ ...form, folderId: event.target.value })
-								}
-							>
-								<option value="">Unfiled</option>
-
-								{folders.map((folder) => (
-									<option key={folder.id} value={folder.id}>
-										{folder.name}
-									</option>
-								))}
-							</select>
 
 							{editing && metadata && (
 								<div className="memory-metadata">
@@ -757,8 +744,11 @@ export default function MemoryPage({
 								<div className="memory-list">
 									{filteredMemories.map((memory) => (
 										<div
-											className="memory-card-wrapper"
+											className={`memory-card-wrapper ${draggingMemoryId === memory.id ? "memory-dragging" : ""}`}
 											key={memory.id}
+											draggable
+											onDragStart={(event) => { setDraggingMemoryId(memory.id); event.dataTransfer.effectAllowed = "move"; event.dataTransfer.setData("text/plain", memory.id); }}
+											onDragEnd={() => { setDraggingMemoryId(""); setDropTargetFolderId(""); }}
 										>
 											<button
 												className="memory-card"
