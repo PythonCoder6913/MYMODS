@@ -11,7 +11,7 @@ const HOST = "127.0.0.1";
 const PORT = Number(process.env.PMM_BRIDGE_PORT || 8787);
 const ALLOWED_FORWARDED_HOST = (process.env.PMM_ALLOWED_HOST || "").trim().toLowerCase();
 const MAX_BODY = 25 * 1024 * 1024;
-const ALLOWED_ORIGIN = process.env.PMM_ALLOWED_ORIGIN || "https://pythoncoder6913.github.io";
+const ALLOWED_ORIGINS = new Set((process.env.PMM_ALLOWED_ORIGIN || "https://pythoncoder6913.github.io").split(",").map((value) => value.trim()).filter(Boolean));
 const PROTOCOL_VERSION = "2025-03-26";
 const syncToken = process.env.PMM_SYNC_TOKEN || crypto.randomBytes(32).toString("base64url");
 let workspace = { projects: [], folders: [], memories: [], connections: [] };
@@ -32,7 +32,7 @@ function bearer(request) {
 }
 
 function cors(origin) {
-	if (!origin || origin !== ALLOWED_ORIGIN) return {};
+	if (!origin || !ALLOWED_ORIGINS.has(origin)) return {};
 	return {
 		"Access-Control-Allow-Origin": origin,
 		"Vary": "Origin",
@@ -233,7 +233,7 @@ await load();
 const server = http.createServer(async (request, response) => {
 	const origin = request.headers.origin || "";
 	const headers = cors(origin);
-	if (origin && origin !== ALLOWED_ORIGIN) {
+	if (origin && !ALLOWED_ORIGINS.has(origin)) {
 		send(response, 403, { error: "Origin is not allowed." });
 		return;
 	}
@@ -346,6 +346,6 @@ const server = http.createServer(async (request, response) => {
 server.listen(PORT, HOST, () => {
 	console.log("PMM Local MCP Bridge listening on http://" + HOST + ":" + PORT);
 	console.log("Sync token (keep private): " + syncToken);
-	console.log("Allowed browser origin: " + ALLOWED_ORIGIN);
+	console.log("Allowed browser origins: " + Array.from(ALLOWED_ORIGINS).join(", "));
 	console.log("Workspace file: " + DATA_FILE);
 });
