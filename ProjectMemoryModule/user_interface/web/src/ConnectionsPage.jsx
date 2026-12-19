@@ -31,8 +31,8 @@ const EMPTY_FORM = {
 	topK: 5
 };
 
-function validateEndpoint(value, protocol) {
-	if (protocol === "sdk" && !value.trim()) return "";
+function validateEndpoint(value, protocol, catalogId) {
+	if ((protocol === "sdk" || catalogId === "chatgpt") && !value.trim()) return "";
 	if (!value.trim()) return "An endpoint or connection address is required.";
 	try {
 		const url = new URL(value);
@@ -138,7 +138,7 @@ export default function ConnectionsPage() {
 			setFormError("Choose at least one Memory for this connection.");
 			return;
 		}
-		const endpointError = validateEndpoint(form.endpoint, form.protocol);
+		const endpointError = validateEndpoint(form.endpoint, form.protocol, form.catalogId);
 		if (endpointError) {
 			setFormError(endpointError);
 			return;
@@ -254,7 +254,8 @@ export default function ConnectionsPage() {
 							<label>Protocol<select value={form.protocol} onChange={(event) => updateForm("protocol", event.target.value)}><option value="mcp">MCP</option><option value="rest">REST API</option><option value="sdk">SDK</option></select></label>
 							<label>Authentication<select value={form.authType} onChange={(event) => updateForm("authType", event.target.value)}><option value="none">Not configured</option><option value="oauth2">OAuth 2.0</option><option value="api-key">API key</option><option value="token">Access token</option></select></label>
 						</div>
-						<label className="connection-wide-field">Endpoint URL<input value={form.endpoint} onChange={(event) => updateForm("endpoint", event.target.value)} placeholder="https://example.com/mcp" /></label>
+						<label className="connection-wide-field">Endpoint URL{form.catalogId === "chatgpt" && <span className="muted"> (optional during initial setup)</span>}<input value={form.endpoint} onChange={(event) => updateForm("endpoint", event.target.value)} placeholder={form.catalogId === "chatgpt" ? "Leave blank until Local MCP Bridge is synchronized" : "https://example.com/mcp"} /></label>
+						{form.catalogId === "chatgpt" && <p className="connection-note"><CircleHelp size={15} /> For ChatGPT, save this profile first. After syncing the Local MCP Bridge, PMM will generate the MCP endpoint and a separate access token. ChatGPT must then connect through a supported HTTPS endpoint or Secure MCP Tunnel.</p>}
 						<p className="connection-note"><CircleHelp size={15} /> Saving this form stores configuration only. It does not establish a live connection or store credentials.</p>
 					</section>
 
