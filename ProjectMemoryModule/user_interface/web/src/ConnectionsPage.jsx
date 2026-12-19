@@ -171,8 +171,10 @@ export default function ConnectionsPage() {
 		let base;
 		try {
 			base = new URL(bridgeUrl.trim());
-			if (base.protocol !== "http:" || !["127.0.0.1", "localhost"].includes(base.hostname)) {
-				throw new Error("For this local bridge, use an http://127.0.0.1 or http://localhost address.");
+			const localBridge = base.protocol === "http:" && ["127.0.0.1", "localhost"].includes(base.hostname);
+			const codespacesBridge = base.protocol === "https:" && base.hostname.endsWith(".app.github.dev");
+			if ((!localBridge && !codespacesBridge) || base.username || base.password || base.search || base.hash) {
+				throw new Error("Use a local HTTP address or your HTTPS Codespaces forwarded URL ending in .app.github.dev.");
 			}
 			if (!bridgeSyncToken.trim()) throw new Error("Paste the bridge sync token printed by the local server.");
 		} catch (validationError) {
@@ -316,7 +318,7 @@ export default function ConnectionsPage() {
 						<p>Sync a workspace snapshot to the local bridge and issue separate access tokens for saved MCP connections.</p>
 					</div>
 					<div className="connection-bridge-form">
-						<label>Local bridge URL<input value={bridgeUrl} onChange={(event) => setBridgeUrl(event.target.value)} placeholder="http://127.0.0.1:8787" /></label>
+						<label>Local bridge URL<input value={bridgeUrl} onChange={(event) => setBridgeUrl(event.target.value)} placeholder="https://your-codespace-8787.app.github.dev" /></label>
 						<label>One-time sync token<input type="password" value={bridgeSyncToken} onChange={(event) => setBridgeSyncToken(event.target.value)} placeholder="Paste token from the bridge terminal" autoComplete="off" /></label>
 						<button className="primary-button" onClick={handleBridgeSync} disabled={bridgeSyncBusy || !connections.some((connection) => connection.protocol === "mcp" && connection.permissions?.read)}>
 							<RefreshCw size={15} /> {bridgeSyncBusy ? "Syncing..." : "Sync workspace"}
