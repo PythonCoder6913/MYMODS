@@ -19,6 +19,7 @@ import {
 import {
 	getInstalledProviders,
 	getAllProviderStaging,
+	getProviderStaging,
 	getProviderPackage,
 	getProviderPermissions,
 	removeProviderRecord,
@@ -551,7 +552,6 @@ export default function ProviderManagerPanel() {
 		setError("");
 		setMessage("Preparing the replacement provider sandbox...");
 		try {
-			const { getProviderStaging } = await import("./storage/providerRegistry");
 			const staged = await getProviderStaging(stagedCandidate.id);
 			if (!staged?.packageRecord?.files) throw new Error("The staged provider package is missing. Import it again.");
 			const grantedPermissions = await getProviderPermissions(staged.id);
@@ -600,7 +600,6 @@ export default function ProviderManagerPanel() {
 		let candidateRuntime = null;
 		let activated = false;
 		try {
-			const { getProviderStaging } = await import("./storage/providerRegistry");
 			const staged = await getProviderStaging(stagedCandidate.id);
 			if (!staged || staged.runtime !== "javascript") throw new Error("The staged provider package is missing or its runtime is not supported.");
 			if (staged.manifest.capabilities?.upload !== true || staged.manifest.capabilities?.download !== true) {
