@@ -310,8 +310,7 @@ export default function ConnectionsPage() {
 				<button className="primary-button" onClick={() => startCreate()}><Plus size={17} /> Add custom</button>
 			</div>
 
-			{view === "list" && (
-				<section className="connection-bridge-panel">
+			<section className="connection-bridge-panel">
 					<div className="connection-section-heading">
 						<h2><KeyRound size={17} /> Local MCP Bridge</h2>
 						<p>Sync a workspace snapshot to the local bridge and issue separate access tokens for saved MCP connections.</p>
@@ -340,8 +339,7 @@ export default function ConnectionsPage() {
 							<p className="connection-note">Save these client tokens now. They are shown only after sync; the next sync rotates and revokes them.</p>
 						</div>
 					)}
-				</section>
-			)}
+			</section>
 
 			<div className="connections-tabs">
 				<button className={view === "catalog" ? "selected" : ""} onClick={() => setView("catalog")}>Available connections</button>
