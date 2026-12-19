@@ -232,6 +232,7 @@ await load();
 
 const server = http.createServer(async (request, response) => {
 	const origin = request.headers.origin || "";
+	console.log("[request]", request.method, request.url, "| host:", request.headers.host || "(none)", "| origin:", origin || "(none)");
 	const headers = cors(origin);
 	if (origin && !ALLOWED_ORIGINS.has(origin)) {
 		send(response, 403, { error: "Origin is not allowed." });
