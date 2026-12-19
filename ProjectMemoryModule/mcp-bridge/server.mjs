@@ -9,6 +9,7 @@ const DATA_DIR = path.join(ROOT, "data");
 const DATA_FILE = path.join(DATA_DIR, "workspace.json");
 const HOST = "127.0.0.1";
 const PORT = Number(process.env.PMM_BRIDGE_PORT || 8787);
+const ALLOWED_FORWARDED_HOST = (process.env.PMM_ALLOWED_HOST || "").trim().toLowerCase();
 const MAX_BODY = 25 * 1024 * 1024;
 const ALLOWED_ORIGIN = process.env.PMM_ALLOWED_ORIGIN || "https://pythoncoder6913.github.io";
 const PROTOCOL_VERSION = "2025-03-26";
@@ -246,9 +247,11 @@ const server = http.createServer(async (request, response) => {
 		return;
 	}
 
+	const requestHost = (request.headers.host || "").toLowerCase();
 	const expectedHosts = ["127.0.0.1:" + PORT, "localhost:" + PORT];
-	if (!expectedHosts.includes(request.headers.host || "")) {
-		send(response, 421, { error: "Unexpected Host header." });
+	const forwardedHostAllowed = Boolean(ALLOWED_FORWARDED_HOST) && requestHost === ALLOWED_FORWARDED_HOST;
+	if (!expectedHosts.includes(requestHost) && !forwardedHostAllowed) {
+		send(response, 421, { error: "Unexpected Host header. For Codespaces forwarding, set PMM_ALLOWED_HOST to the exact forwarded hostname." });
 		return;
 	}
 
