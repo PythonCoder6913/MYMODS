@@ -1,6 +1,10 @@
-import MemoryPage from "./MemoryPage";
-import HistoryPage from "./HistoryPage";
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
+
+const MemoryPage = lazy(() => import("./MemoryPage"));
+const HistoryPage = lazy(() => import("./HistoryPage"));
+const ProviderManagerPanel = lazy(() => import("./ProviderManagerPanel"));
+const HowToUsePage = lazy(() => import("./HowToUsePage"));
+const ConnectionsPage = lazy(() => import("./ConnectionsPage"));
 import {
 	ArrowRight,
 	History as HistoryIcon,
@@ -25,9 +29,6 @@ import {
 import "./App.css";
 import { projectRepository } from "./storage/projectRepository";
 import { getLocalStorageOverview } from "./storage/storageProvider";
-import ProviderManagerPanel from "./ProviderManagerPanel";
-import HowToUsePage from "./HowToUsePage";
-import ConnectionsPage from "./ConnectionsPage";
 import {
 	initializeGlobalHistory,
 	getGlobalHistory,
@@ -357,6 +358,7 @@ function App() {
 					</div>
 				</header>
 
+				<Suspense fallback={<div className="page-content"><p>Loading page...</p></div>}>
 				{isSettings ? (
 					<SettingsPage
 						scope={settingsScope}
@@ -482,6 +484,7 @@ function App() {
 						)}
 					</div>
 				)}
+				</Suspense>
 			</main>
 		</div>
 	);
