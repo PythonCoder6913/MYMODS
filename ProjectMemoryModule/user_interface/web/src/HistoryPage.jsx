@@ -7,7 +7,6 @@ import {
 	FolderOpen,
 	RefreshCw,
 	Eye,
-	History,
 	RotateCcw,
 } from "lucide-react";
 import {
