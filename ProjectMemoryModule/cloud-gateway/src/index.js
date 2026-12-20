@@ -5,9 +5,165 @@ const JSON_HEADERS = {
 	"Cache-Control": "no-store",
 	"X-Content-Type-Options": "nosniff"
 };
+const PAIRING_TTL_SECONDS = 5 * 60;
+const CREDENTIAL_TTL_SECONDS = 90 * 24 * 60 * 60;
+const CLIENT_TYPES = new Set(["mcp", "rest", "sdk"]);
+const ALLOWED_PERMISSIONS = new Set(["read", "change"]);
 
 function json(status, body) {
 	return new Response(JSON.stringify(body), { status, headers: JSON_HEADERS });
+}
+
+async function readJson(request) {
+	const declaredLength = Number(request.headers.get("Content-Length") || 0);
+	if (declaredLength > 16_384) return { ok: false, response: json(413, { error: "payload_too_large" }) };
+	try {
+		const body = await request.json();
+		if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error("Invalid body");
+		return { ok: true, body };
+	} catch {
+		return { ok: false, response: json(400, { error: "invalid_json" }) };
+	}
+}
+
+function randomToken(bytes = 32) {
+	const data = crypto.getRandomValues(new Uint8Array(bytes));
+	let binary = "";
+	for (const byte of data) binary += String.fromCharCode(byte);
+	return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+
+async function sha256(value) {
+	const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+	return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
+function validString(value, maxLength) {
+	return typeof value === "string" && value.trim().length > 0 && value.trim().length <= maxLength;
+}
+
+async function createPairing(request, env, user) {
+	const parsed = await readJson(request);
+	if (!parsed.ok) return parsed.response;
+	const body = parsed.body;
+	if (!validString(body.clientName, 80) || !CLIENT_TYPES.has(body.clientType || "mcp")) {
+		return json(400, { error: "invalid_client", message: "A clientName (max 80 characters) and supported clientType are required." });
+	}
+	if (!Array.isArray(body.scope) || body.scope.length < 1 || body.scope.length > 50 ||
+		body.scope.some(item => !validString(item, 120))) {
+		return json(400, { error: "invalid_scope" });
+	}
+	const permissions = body.permissions;
+	if (!Array.isArray(permissions) || permissions.length < 1 || permissions.length > 2 ||
+		permissions.some(item => !ALLOWED_PERMISSIONS.has(item)) ||
+		new Set(permissions).size !== permissions.length) {
+		return json(400, { error: "invalid_permissions", allowed: ["read", "change"] });
+	}
+
+	const id = crypto.randomUUID();
+	const pairingCode = randomToken(32);
+	const now = Math.floor(Date.now() / 1000);
+	const expiresAt = now + PAIRING_TTL_SECONDS;
+	try {
+		await env.DB.prepare(`
+			INSERT INTO pairing_sessions
+			(id, user_id, client_name, client_type, scope_json, permissions_json, pairing_code_hash, status, expires_at, created_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)
+		`).bind(
+			id, user.id, body.clientName.trim(), body.clientType || "mcp",
+			JSON.stringify([...new Set(body.scope.map(item => item.trim()))]),
+			JSON.stringify(permissions), await sha256(pairingCode), expiresAt, now
+		).run();
+	} catch {
+		return json(503, { error: "storage_unavailable" });
+	}
+	return json(201, {
+		id,
+		pairingCode,
+		status: "pending",
+		expiresIn: PAIRING_TTL_SECONDS
+	});
+}
+
+async function approvePairing(request, env, user) {
+	const parsed = await readJson(request);
+	if (!parsed.ok) return parsed.response;
+	const { id, pairingCode } = parsed.body;
+	if (!validString(id, 64) || !validString(pairingCode, 128)) {
+		return json(400, { error: "invalid_pairing" });
+	}
+	const now = Math.floor(Date.now() / 1000);
+	try {
+		const result = await env.DB.prepare(`
+			UPDATE pairing_sessions
+			SET status = 'approved', approved_at = ?
+			WHERE id = ? AND user_id = ? AND pairing_code_hash = ?
+				AND status = 'pending' AND expires_at > ?
+		`
+		).bind(now, id, user.id, await sha256(pairingCode), now).run();
+		if (!result.meta?.changes) {
+			return json(404, { error: "pairing_not_available", message: "The pairing request is invalid, expired, already handled, or belongs to another account." });
+		}
+		return json(200, { id, status: "approved" });
+	} catch {
+		return json(503, { error: "storage_unavailable" });
+	}
+}
+
+async function exchangePairing(request, env) {
+	const parsed = await readJson(request);
+	if (!parsed.ok) return parsed.response;
+	const { id, pairingCode } = parsed.body;
+	if (!validString(id, 64) || !validString(pairingCode, 128)) {
+		return json(400, { error: "invalid_pairing" });
+	}
+	const now = Math.floor(Date.now() / 1000);
+	const credentialId = crypto.randomUUID();
+	const credential = randomToken(32);
+	const credentialHash = await sha256(credential);
+	const pairingHash = await sha256(pairingCode);
+	const expiresAt = now + CREDENTIAL_TTL_SECONDS;
+
+	try {
+		const session = await env.DB.prepare(`
+			SELECT user_id, client_name, client_type, scope_json, permissions_json
+			FROM pairing_sessions
+			WHERE id = ? AND pairing_code_hash = ? AND status = 'approved' AND expires_at > ?
+			LIMIT 1
+		`).bind(id, pairingHash, now).first();
+		if (!session) return json(404, { error: "pairing_not_available" });
+
+		// D1 batch is transactional. The conditional consume plus the unique
+		// pairing_session_id index prevents two concurrent exchanges from issuing
+		// separate credentials for the same approved session.
+		const results = await env.DB.batch([
+			env.DB.prepare(`
+				UPDATE pairing_sessions
+				SET status = 'consumed', consumed_at = ?
+				WHERE id = ? AND pairing_code_hash = ? AND status = 'approved' AND expires_at > ?
+			`).bind(now, id, pairingHash, now),
+			env.DB.prepare(`
+				INSERT INTO connection_credentials
+				(id, user_id, pairing_session_id, client_name, client_type, scope_json, permissions_json, credential_hash, status, expires_at, created_at)
+				SELECT ?, user_id, id, client_name, client_type, scope_json, permissions_json, ?, 'active', ?, ?
+				FROM pairing_sessions
+				WHERE id = ? AND status = 'consumed' AND consumed_at = ?
+			`).bind(credentialId, credentialHash, expiresAt, now, id, now)
+		]);
+		if (!results[0]?.meta?.changes || !results[1]?.meta?.changes) {
+			return json(409, { error: "pairing_already_exchanged" });
+		}
+		return json(200, {
+			credential,
+			tokenType: "Bearer",
+			expiresIn: CREDENTIAL_TTL_SECONDS,
+			client: { name: session.client_name, type: session.client_type },
+			scope: JSON.parse(session.scope_json),
+			permissions: JSON.parse(session.permissions_json)
+		});
+	} catch {
+		return json(503, { error: "credential_issuance_failed" });
+	}
 }
 
 export default {
@@ -17,29 +173,38 @@ export default {
 		if (request.method === "GET" && url.pathname === "/health") {
 			return json(200, {
 				name: "PMM Cloud Gateway",
-				status: "identity-foundation",
+				status: "pairing-foundation",
 				ready: false,
-				capabilities: ["supabase-jwt-verification"],
-				reason: "Pairing, credential issuance, and MCP routes are not implemented yet."
+				capabilities: ["supabase-jwt-verification", "pairing-session-creation", "pairing-approval", "single-use-credential-exchange"],
+				reason: "Credential authentication, revocation, MCP routing, and data-source integration are not implemented yet."
 			});
 		}
 
 		if (url.pathname === "/v1/session" && request.method === "GET") {
 			const auth = await authenticateRequest(request, env);
 			if (!auth.ok) return auth.response;
-			return json(200, {
-				authenticated: true,
-				user: auth.user
-			});
+			return json(200, { authenticated: true, user: auth.user });
+		}
+
+		if (url.pathname === "/v1/pairings" && request.method === "POST") {
+			const auth = await authenticateRequest(request, env);
+			if (!auth.ok) return auth.response;
+			return createPairing(request, env, auth.user);
+		}
+
+		if (url.pathname === "/v1/pairings/approve" && request.method === "POST") {
+			const auth = await authenticateRequest(request, env);
+			if (!auth.ok) return auth.response;
+			return approvePairing(request, env, auth.user);
+		}
+
+		if (url.pathname === "/v1/pairings/exchange" && request.method === "POST") {
+			return exchangePairing(request, env);
 		}
 
 		if (url.pathname.startsWith("/v1/")) {
-			return json(501, {
-				error: "not_implemented",
-				message: "This Cloud Gateway route is not available yet."
-			});
+			return json(501, { error: "not_implemented", message: "This Cloud Gateway route is not available yet." });
 		}
-
 		return json(404, { error: "not_found" });
 	}
 };
