@@ -308,6 +308,11 @@ const server = http.createServer(async (request, response) => {
 	}
 
 	const match = /^\/mcp\/([A-Za-z0-9_-]+)$/.exec(url.pathname);
+	if (request.method === "GET" && match) {
+		response.writeHead(405, { "Allow": "POST", "Cache-Control": "no-store", ...headers });
+		response.end();
+		return;
+	}
 	if (request.method === "POST" && match) {
 		const connectionId = match[1];
 		const connection = workspace.connections.find((item) => item.id === connectionId);
