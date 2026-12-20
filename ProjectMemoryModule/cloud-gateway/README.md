@@ -57,3 +57,15 @@ Do not configure a live deployment until the authentication and authorization fl
 - `POST /v1/pairings/exchange` — accepts the pairing ID and code, and returns a client-specific 90-day bearer credential only after approval. The exchange is transactional and single-use.
 
 The raw pairing code and bearer credential are returned only to the caller at issuance time; only SHA-256 hashes are persisted. The exchange route is intentionally unauthenticated because it is the client hand-off step, so production deployment still requires edge rate limits, abuse monitoring, and careful handling of the one-time code. The current API is a backend foundation, not yet the final zero-copy browser/OAuth onboarding flow. Do not expose these endpoints publicly until those controls and the PMM Web approval experience are complete.
+
+## PMM Web configuration foundation
+
+The Web app now has a validated public configuration module at `user_interface/web/src/cloud/cloudConfig.js` and an environment template at `user_interface/web/.env.example`.
+
+Set these values in the Web app's local environment when the services exist:
+
+- `VITE_PMM_CLOUD_GATEWAY_URL`: HTTPS origin of the deployed Worker.
+- `VITE_SUPABASE_URL`: HTTPS Supabase project URL.
+- `VITE_SUPABASE_ANON_KEY`: browser-safe publishable/anon key only.
+
+These values are not credentials for a user session. The browser must obtain a real Supabase Auth access token after sign-in before calling protected Gateway routes. Never place a Supabase service-role key in a `VITE_*` variable. The UI configuration module validates HTTPS origins and reports missing settings; it does not create an authenticated session or enable pairing approval by itself.
