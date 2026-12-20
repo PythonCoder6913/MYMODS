@@ -320,7 +320,12 @@ export default function ProviderManagerPanel() {
 	}
 
 	useEffect(() => {
-		refreshProviders();
+		let active = true;
+		Promise.resolve().then(() => {
+			if (active) return refreshProviders();
+			return undefined;
+		});
+		return () => { active = false; };
 	}, []);
 
 	function openInstaller() {
