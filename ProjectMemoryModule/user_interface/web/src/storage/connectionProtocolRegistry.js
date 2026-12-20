@@ -25,13 +25,18 @@ const PROTOCOLS = {
 };
 
 export function getConnectionProtocols() {
-	return Object.values(PROTOCOLS).map(({ createAdapter, ...protocol }) => ({ ...protocol }));
+	return Object.values(PROTOCOLS).map((protocol) => {
+		const metadata = { ...protocol };
+		delete metadata.createAdapter;
+		return metadata;
+	});
 }
 
 export function getConnectionProtocol(protocolId) {
 	const protocol = PROTOCOLS[protocolId];
 	if (!protocol) throw new Error("Unsupported connection protocol: " + protocolId);
-	const { createAdapter, ...metadata } = protocol;
+	const metadata = { ...protocol };
+	delete metadata.createAdapter;
 	return metadata;
 }
 
