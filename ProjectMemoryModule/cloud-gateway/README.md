@@ -43,7 +43,7 @@ The schema intentionally does not store raw pairing codes or raw access tokens.
 5. Explicit cloud-backed or user-authorized encrypted-replica data source.
 6. PMM Web Connect UX.
 
-## Deployment prerequisites
+## Authentication foundation\n\nThe Worker exposes `GET /v1/session`, which verifies a Supabase Auth access token using the project's HTTPS JWKS endpoint. It checks the issuer, `authenticated` audience, signing algorithm, subject, and role. The endpoint returns only the authenticated user ID and role. Configure `SUPABASE_URL` as a Worker environment variable. Do not use the Supabase service-role key in the browser or this JWT verification path.\n\nThe Worker health endpoint reports `ready: false` until pairing, credential issuance, authorization, and data routing are implemented.\n\n## Deployment prerequisites
 
 The implementation will target Cloudflare Workers + D1 and Supabase Auth, subject to completing issuer/JWKS validation, key management, abuse controls, and deployment configuration. No production credentials or database identifiers belong in this repository.
 
