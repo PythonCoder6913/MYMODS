@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import {
 	Bot, Plug, Plus, Search, ArrowLeft, Pencil, Trash2, ShieldCheck,
-	Globe, Server, Code2, Check, CircleHelp, X, KeyRound, Copy, RefreshCw
+	Globe, Server, CircleHelp, KeyRound, Copy, RefreshCw
 } from "lucide-react";
 import { projectRepository } from "./storage/projectRepository";
 import { memoryRepository } from "./storage/memoryRepository";
@@ -63,14 +63,13 @@ export default function ConnectionsPage() {
 	const [bridgeResult, setBridgeResult] = useState(null);
 
 	async function refresh() {
-		setLoading(true);
-		setError("");
 		try {
 			const [saved, loadedProjects] = await Promise.all([
 				getAllConnections(),
 				projectRepository.getAll()
 			]);
 			const memoryGroups = await Promise.all(loadedProjects.map((project) => memoryRepository.getAllMemories(project.id)));
+			setError("");
 			setConnections(saved);
 			setProjects(loadedProjects);
 			setMemories(memoryGroups.flat());
