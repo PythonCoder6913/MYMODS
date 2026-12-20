@@ -29,7 +29,12 @@ export default function RecoveryPage({ onProjectRestored }) {
 	}, []);
 
 	useEffect(() => {
-		loadArchives();
+		let active = true;
+		Promise.resolve().then(() => {
+			if (active) return loadArchives();
+			return undefined;
+		});
+		return () => { active = false; };
 	}, [loadArchives]);
 
 	async function restoreProject(archive) {
