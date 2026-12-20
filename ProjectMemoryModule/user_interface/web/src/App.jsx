@@ -5,6 +5,7 @@ const HistoryPage = lazy(() => import("./HistoryPage"));
 const ProviderManagerPanel = lazy(() => import("./ProviderManagerPanel"));
 const HowToUsePage = lazy(() => import("./HowToUsePage"));
 const ConnectionsPage = lazy(() => import("./ConnectionsPage"));
+const CloudAccountPage = lazy(() => import("./CloudAccountPage"));
 import {
 	ArrowRight,
 	History as HistoryIcon,
@@ -257,6 +258,14 @@ function App() {
 						Connections
 					</button>
 
+					<button
+						className={`nav-item ${page === "Cloud account" ? "active" : ""}`}
+						onClick={() => navigate("Cloud account")}
+					>
+						<UserRound aria-hidden="true" />
+						Cloud account
+					</button>
+
 
 					<p className="nav-label project-label">PROJECTS</p>
 
@@ -480,6 +489,7 @@ function App() {
 								)}
 
 								{page === "Connections" && <ConnectionsPage />}
+								{page === "Cloud account" && <CloudAccountPage />}
 							</>
 						)}
 					</div>
