@@ -1,5 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
-import { cloudConfig } from "./cloudConfig";
+import { cloudConfig, cloudApiUrl } from "./cloudConfig";
 
 let client = null;
 
@@ -27,14 +27,13 @@ export async function getCloudAccessToken() {
 }
 
 export async function cloudFetch(pathname, options = {}) {
-	const { gatewayUrl } = await import("./cloudConfig");
-	if (!gatewayUrl.gatewayUrl) throw new Error("PMM Cloud Gateway URL is not configured.");
+	if (!cloudConfig.gatewayUrl) throw new Error("PMM Cloud Gateway URL is not configured.");
 	const accessToken = await getCloudAccessToken();
 	const headers = new Headers(options.headers || {});
 	headers.set("Authorization", "Bearer " + accessToken);
 	if (options.body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
 	const path = String(pathname || "").replace(/^\/+/, "");
-	const response = await fetch(new URL(path, gatewayUrl.gatewayUrl + "/"), {
+	const response = await fetch(cloudApiUrl(path), {
 		...options,
 		headers,
 		credentials: "omit",
