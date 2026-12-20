@@ -164,3 +164,95 @@ The following decisions require further design:
 - Storage provider interface specification.
 - JSON metadata schema.
 - Markdown entry format
+
+---
+
+## 7. Production Connectivity: PMM Cloud Gateway
+
+The Local MCP Bridge is a development and local-client integration tool. It is not the production onboarding path and must never require ordinary users to open a terminal, run Codespaces, copy a one-time sync key, or manually distribute bearer tokens.
+
+### 7.1. Target architecture
+
+```text
+PMM Web / Desktop
+       |
+       | authenticated user session
+       v
+PMM Cloud API
+  - user authentication
+  - device / client pairing
+  - connection lifecycle
+  - credential issuance and revocation
+       |
+       v
+PMM Cloud Gateway
+  - MCP / REST protocol endpoints
+  - per-connection authorization
+  - project and memory scope enforcement
+       |
+       v
+User-authorized PMM data source
+  - cloud-backed PMM storage, or
+  - explicitly enabled encrypted cloud replica
+```
+
+The Local MCP Bridge remains a separate developer/local mode. It must be labelled as such in the UI and documentation.
+
+### 7.2. Zero-manual-credential onboarding
+
+1. The user signs in to PMM.
+2. The user selects an AI client or integration and presses Connect.
+3. PMM creates a short-lived pairing session bound to the authenticated user, selected connection, requested permissions, and memory scope.
+4. The user completes the client authorization flow where supported.
+5. The backend exchanges the pairing proof for a connection-specific credential.
+6. PMM stores only a hash of revocable server-side credentials where feasible. Raw credentials are delivered only through the authorized client handoff and are never displayed as setup instructions.
+7. Revocation, expiration, permission changes, and scope changes invalidate the relevant credential.
+
+One-time pairing codes are machine-generated, short-lived, single-use, and exchanged automatically. They are not secrets users need to retrieve from a terminal.
+
+### 7.3. Data availability requirement
+
+A hosted AI service cannot read a user's browser IndexedDB or a device's `127.0.0.1` endpoint. Therefore, hosted MCP access requires an explicitly authorized data source reachable by the Cloud Gateway.
+
+Supported product modes should be kept distinct:
+
+- **Local-only:** data remains on the user's device; integrations require a compatible local client/relay while the device is available.
+- **Cloud-backed:** PMM uses a cloud storage provider as the active storage provider.
+- **Encrypted cloud replica:** the user explicitly enables a synchronized cloud copy for remote integrations. This is a separate data-transfer and retention decision, not an implicit side effect of connecting an AI client.
+
+Do not silently upload local memories merely because a user presses Connect.
+
+### 7.4. Security requirements
+
+- Authenticate users before creating or managing connections.
+- Bind pairing sessions to a user, connection, requested scope, and expiry.
+- Use cryptographically random, short-lived, single-use pairing secrets.
+- Store credential hashes rather than reusable plaintext credentials whenever possible.
+- Issue separate credentials per client connection.
+- Enforce Read / Change permissions and project or memory scope on every request.
+- Support immediate revocation and credential rotation.
+- Rate-limit pairing and authentication endpoints.
+- Never put sync secrets, access tokens, or pairing secrets in URLs, logs, analytics, or client-visible error messages.
+- Require HTTPS for all hosted endpoints.
+- Keep local Bridge credentials and Cloud Gateway credentials separate.
+
+### 7.5. Implementation sequence
+
+1. Define authentication and account/session contracts.
+2. Define pairing-session and connection-credential data models.
+3. Implement Cloud API pairing, credential issuance, and revocation.
+4. Implement hosted MCP Gateway with the existing PMM tool contracts.
+5. Connect the Gateway to an explicitly selected cloud-backed or encrypted-replica data source.
+6. Replace the ordinary-user Local MCP Bridge setup panel with a guided Connect flow.
+7. Keep Local Bridge available under developer/local integration settings.
+
+### 7.6. Decisions that must precede production deployment
+
+- Identity provider and account model.
+- Cloud hosting and database provider.
+- Whether cloud-backed storage or encrypted replica is the first supported remote data mode.
+- Key management and encryption-at-rest design.
+- Data residency, retention, export, and deletion behavior.
+
+Until these decisions and security controls are implemented, the Cloud Gateway must not be presented as production-ready.
+
