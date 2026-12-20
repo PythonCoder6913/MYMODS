@@ -166,7 +166,7 @@ function HowToUsePage() {
 								<div><span>{selectedTopic.group}</span><h2>{selectedTopic.title}</h2><p>{selectedTopic.summary}</p></div>
 								<BookOpen size={21} />
 							</div>
-							{selectedTopic.content.map((part, index) => (
+							{selectedTopic.content.map((part) => (
 								<section className="how-to-section" key={part.heading}>
 									<h3>{part.heading}</h3>
 									<p>{part.body}</p>
