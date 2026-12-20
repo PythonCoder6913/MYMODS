@@ -17,11 +17,9 @@ export default function RecoveryPage({ onProjectRestored }) {
 	const [success, setSuccess] = useState("");
 
 	const loadArchives = useCallback(async () => {
-		setLoading(true);
-		setError("");
-
 		try {
 			const result = await recoveryRepository.getDeletedProjects();
+			setError("");
 			setArchives(result);
 		} catch (err) {
 			setError(err.message || "Failed to load deleted projects.");
