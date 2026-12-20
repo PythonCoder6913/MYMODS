@@ -89,19 +89,19 @@ export function validateWorkspaceBundle(bundle) {
 		STORES.PROJECTS,
 		"id"
 	);
-	const folders = validateUniqueIds(
+	validateUniqueIds(
 		bundle.stores[STORES.FOLDERS],
 		STORES.FOLDERS,
 		"id"
 	);
-	const memories = validateUniqueIds(
+	validateUniqueIds(
 		bundle.stores[STORES.MEMORIES],
 		STORES.MEMORIES,
 		"id"
 	);
 	validateUniqueIds(bundle.stores[STORES.ENTITY_SNAPSHOTS], STORES.ENTITY_SNAPSHOTS, "id");
 	const changeSets = validateUniqueIds(bundle.stores[STORES.CHANGE_SETS], STORES.CHANGE_SETS, "id");
-	const events = validateUniqueIds(bundle.stores[STORES.CHANGE_EVENTS], STORES.CHANGE_EVENTS, "id");
+	validateUniqueIds(bundle.stores[STORES.CHANGE_EVENTS], STORES.CHANGE_EVENTS, "id");
 	validateUniqueIds(bundle.stores[STORES.APP_META], STORES.APP_META, "key");
 	validateUniqueIds(bundle.stores[STORES.DELETED_PROJECTS], STORES.DELETED_PROJECTS, "projectId");
 
