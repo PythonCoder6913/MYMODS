@@ -16,7 +16,6 @@ import {
 	ChevronRight,
 	Database,
 	Folder,
-	FolderCog,
 	LayoutDashboard,
 	Settings,
 	Workflow,
@@ -609,6 +608,7 @@ function RecentActivityCard({ onShowHistory }) {
 	const [range, setRange] = useState("7d");
 	const [loading, setLoading] = useState(true);
 	const [error, setError] = useState("");
+	const [referenceTime, setReferenceTime] = useState(0);
 
 	useEffect(() => {
 		let active = true;
@@ -620,6 +620,7 @@ function RecentActivityCard({ onShowHistory }) {
 					getRecentActivityRange(),
 				]);
 				if (!active) return;
+				setReferenceTime(Date.now());
 				setHistory(items);
 				setRange(configuredRange);
 			} catch (loadError) {
@@ -646,7 +647,7 @@ function RecentActivityCard({ onShowHistory }) {
 			"30d": 30 * 24 * 60 * 60 * 1000,
 			"90d": 90 * 24 * 60 * 60 * 1000,
 		};
-		return timestamp >= Date.now() - durations[range];
+		return referenceTime > 0 && timestamp >= referenceTime - durations[range];
 	});
 
 	const recentItems = visibleHistory.slice(0, 4);
@@ -793,9 +794,13 @@ function SettingsPage({
 		if (section !== "Storage") return undefined;
 
 		let active = true;
-		setStorageLoading(true);
-		setStorageError("");
-		getLocalStorageOverview()
+		Promise.resolve()
+			.then(() => {
+				if (!active) return null;
+				setStorageLoading(true);
+				setStorageError("");
+				return getLocalStorageOverview();
+			})
 			.then((overview) => {
 				if (active) setStorageOverview(overview);
 			})
