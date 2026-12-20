@@ -192,7 +192,7 @@ export function createJavaScriptProviderRuntime({
 			if (disposed) return;
 			disposed = true;
 			clearTimeout(readyTimer);
-			try { post({ type: "dispose" }); } catch {}
+			try { post({ type: "dispose" }); } catch { /* The iframe may already be unavailable. */ }
 			rejectPending(new Error("Provider runtime was disposed."));
 			readyTask?.reject(new Error("Provider runtime was disposed."));
 			window.removeEventListener("message", onMessage);
