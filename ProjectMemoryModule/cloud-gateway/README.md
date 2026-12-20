@@ -14,14 +14,14 @@ Production-facing integration gateway for PMM. This module is separate from `mcp
 
 ## Current status
 
-**Foundation only. Not deployable and not production-ready.**
+**Pairing foundation only. Not deployable and not production-ready.**
 
 The initial D1 migration defines:
 
 - `pairing_sessions`: short-lived pairing state, user binding, requested scope, permissions, approval and consumption state.
 - `connection_credentials`: per-client credentials, scope, permissions, expiration, last-use and revocation state.
 
-The schema intentionally does not store raw pairing codes or raw access tokens.
+The schema intentionally does not store raw pairing codes or raw access tokens. A partial unique index guarantees at most one credential per pairing session.
 
 ## Security invariants
 
@@ -37,7 +37,7 @@ The schema intentionally does not store raw pairing codes or raw access tokens.
 ## Planned implementation order
 
 1. Identity-provider integration and verified user-session middleware.
-2. Pairing-session creation, approval, expiry, and atomic single-use exchange.
+2. Pairing-session creation, approval, expiry, and atomic single-use exchange. The initial API routes are implemented; the browser authorization UX and abuse controls are not.
 3. Credential issuance, hash verification, rotation, and revocation.
 4. MCP authorization and tool routing using the existing PMM tool contracts.
 5. Explicit cloud-backed or user-authorized encrypted-replica data source.
@@ -48,3 +48,12 @@ The schema intentionally does not store raw pairing codes or raw access tokens.
 The implementation will target Cloudflare Workers + D1 and Supabase Auth, subject to completing issuer/JWKS validation, key management, abuse controls, and deployment configuration. No production credentials or database identifiers belong in this repository.
 
 Do not configure a live deployment until the authentication and authorization flows have been implemented and tested.
+
+
+## Implemented pairing API (initial contract)
+
+- `POST /v1/pairings` — requires a verified Supabase user JWT. Accepts `clientName`, `clientType` (`mcp`, `rest`, or `sdk`), a non-empty `scope` array, and explicit `permissions` (`read` and/or `change`). Returns a high-entropy, short-lived pairing code once.
+- `POST /v1/pairings/approve` — requires the same authenticated PMM account that owns the pairing. Requires the pairing ID and code, and only approves a still-pending, unexpired request.
+- `POST /v1/pairings/exchange` — accepts the pairing ID and code, and returns a client-specific 90-day bearer credential only after approval. The exchange is transactional and single-use.
+
+The raw pairing code and bearer credential are returned only to the caller at issuance time; only SHA-256 hashes are persisted. The exchange route is intentionally unauthenticated because it is the client hand-off step, so production deployment still requires edge rate limits, abuse monitoring, and careful handling of the one-time code. The current API is a backend foundation, not yet the final zero-copy browser/OAuth onboarding flow. Do not expose these endpoints publicly until those controls and the PMM Web approval experience are complete.
