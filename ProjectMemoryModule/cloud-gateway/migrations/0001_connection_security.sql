@@ -46,3 +46,8 @@ CREATE INDEX IF NOT EXISTS idx_connection_credentials_user
 	ON connection_credentials(user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_connection_credentials_status
 	ON connection_credentials(status, expires_at);
+
+-- A pairing session can issue at most one credential, including under concurrent exchanges.
+CREATE UNIQUE INDEX IF NOT EXISTS idx_connection_credentials_pairing_session
+	ON connection_credentials(pairing_session_id)
+	WHERE pairing_session_id IS NOT NULL;
