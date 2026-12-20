@@ -81,7 +81,14 @@ export default function ConnectionsPage() {
 		}
 	}
 
-	useEffect(() => { refresh(); }, []);
+	useEffect(() => {
+		let active = true;
+		Promise.resolve().then(() => {
+			if (active) return refresh();
+			return undefined;
+		});
+		return () => { active = false; };
+	}, []);
 
 	const filteredCatalog = useMemo(() => CATALOG.filter((item) => {
 		const matchesCategory = categoryFilter === "all" || item.category === categoryFilter;
