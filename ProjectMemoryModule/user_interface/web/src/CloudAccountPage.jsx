@@ -1,20 +1,9 @@
 import { useEffect, useState } from "react";
-import { createClient } from "@supabase/supabase-js";
 import { cloudConfig } from "./cloud/cloudConfig";
-
-let supabaseClient = null;
-function getSupabase() {
-	if (!cloudConfig.supabaseUrl || !cloudConfig.supabaseAnonKey) return null;
-	if (!supabaseClient) {
-		supabaseClient = createClient(cloudConfig.supabaseUrl, cloudConfig.supabaseAnonKey, {
-			auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
-		});
-	}
-	return supabaseClient;
-}
+import { getSupabaseClient } from "./cloud/supabaseClient";
 
 export default function CloudAccountPage() {
-	const [client] = useState(() => getSupabase());
+	const [client] = useState(() => getSupabaseClient());
 	const [session, setSession] = useState(null);
 	const [email, setEmail] = useState("");
 	const [password, setPassword] = useState("");
