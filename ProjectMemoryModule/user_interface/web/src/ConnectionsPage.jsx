@@ -171,11 +171,8 @@ export default function ConnectionsPage() {
 		let base;
 		try {
 			base = new URL(bridgeUrl.trim());
-			const localBridge = base.protocol === "http:" && ["127.0.0.1", "localhost"].includes(base.hostname);
-			const codespacesBridge = base.protocol === "https:" && base.hostname.endsWith(".app.github.dev");
-			const cloudflareQuickTunnel = base.protocol === "https:" && /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\\.trycloudflare\\.com$/i.test(base.hostname);
-			if ((!localBridge && !codespacesBridge && !cloudflareQuickTunnel) || base.username || base.password || base.search || base.hash || (base.pathname !== "/" && base.pathname !== "")) {
-				throw new Error("Use a local HTTP address or an HTTPS Codespaces (.app.github.dev) or Cloudflare Quick Tunnel (.trycloudflare.com) URL.");
+			if (!["http:", "https:"].includes(base.protocol)) {
+				throw new Error("The bridge address must use HTTP or HTTPS.");
 			}
 			if (!bridgeSyncToken.trim()) throw new Error("Paste the bridge sync token printed by the local server.");
 		} catch (validationError) {
