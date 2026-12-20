@@ -296,13 +296,12 @@ export default function ProviderManagerPanel() {
 	const [simpleDraft, setSimpleDraft] = useState({ name: "", id: "", version: "1.0.0", description: "", baseUrl: "", uploadPath: "/upload", downloadPath: "/download", authType: "none", authFieldName: "apiKey", authHeader: "X-API-Key" });
 
 	async function refreshProviders() {
-		setLoading(true);
-		setLoadError("");
 		try {
 			const [installed, staged] = await Promise.all([
 				getInstalledProviders(),
 				getAllProviderStaging(),
 			]);
+			setLoadError("");
 			setProviders(installed);
 			setStagedCandidate(staged[0] ? {
 				id: staged[0].id,
@@ -645,7 +644,7 @@ export default function ProviderManagerPanel() {
 			} catch (failure) {
 				deletionError = failure.message || "Could not delete the old provider data.";
 			}
-			try { await sourceRuntime.invoke("disconnect"); } catch {}
+			try { await sourceRuntime.invoke("disconnect"); } catch (disconnectError) { console.warn("Old provider disconnect failed after migration:", disconnectError); }
 			sourceRuntime.dispose();
 			runtimeInstances.current.delete(sourceProvider.id);
 			candidateRuntime.dispose();
@@ -669,7 +668,7 @@ export default function ProviderManagerPanel() {
 				setConnectionStates((current) => ({ ...current, [stagedCandidate.id]: "disconnected" }));
 			}
 			if (activated) {
-				try { await sourceRuntime.invoke("disconnect"); } catch {}
+				try { await sourceRuntime.invoke("disconnect"); } catch (disconnectError) { console.warn("Old provider disconnect failed during cleanup:", disconnectError); }
 				sourceRuntime.dispose();
 				runtimeInstances.current.delete(sourceProvider.id);
 				runtimeInstances.current.delete(stagedCandidate.id);
