@@ -1,0 +1,8 @@
+name = "pmm-web"
+compatibility_date = "2026-12-20"
+workers_dev = true
+
+# Deploy the Vite build as a static Cloudflare Worker.
+[assets]
+directory = "./dist"
+not_found_handling = "single-page-application"
