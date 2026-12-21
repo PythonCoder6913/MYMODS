@@ -14,6 +14,53 @@ function json(status, body) {
 	return new Response(JSON.stringify(body), { status, headers: JSON_HEADERS });
 }
 
+function getAllowedOrigins(env) {
+	return new Set(String(env.WEB_ORIGINS || "").split(",").map(value => {
+		try {
+			const url = new URL(value.trim());
+			return url.protocol === "https:" ? url.origin : "";
+		} catch {
+			return "";
+		}
+	}).filter(Boolean));
+}
+
+function applyCors(response, request, env) {
+	const origin = request.headers.get("Origin");
+	if (!origin || !getAllowedOrigins(env).has(origin)) return response;
+	const headers = new Headers(response.headers);
+	headers.set("Access-Control-Allow-Origin", origin);
+	headers.append("Vary", "Origin");
+	return new Response(response.body, {
+		status: response.status,
+		statusText: response.statusText,
+		headers
+	});
+}
+
+function handlePreflight(request, env) {
+	const origin = request.headers.get("Origin") || "";
+	const requestedMethod = request.headers.get("Access-Control-Request-Method") || "";
+	const requestedHeaders = (request.headers.get("Access-Control-Request-Headers") || "")
+		.split(",").map(value => value.trim().toLowerCase()).filter(Boolean);
+	const allowedHeaders = new Set(["authorization", "content-type"]);
+	const valid = getAllowedOrigins(env).has(origin) &&
+		["GET", "POST"].includes(requestedMethod.toUpperCase()) &&
+		requestedHeaders.every(header => allowedHeaders.has(header));
+	if (!valid) return json(403, { error: "cors_origin_or_request_not_allowed" });
+	return new Response(null, {
+		status: 204,
+		headers: {
+			"Access-Control-Allow-Origin": origin,
+			"Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+			"Access-Control-Allow-Headers": "Authorization, Content-Type",
+			"Access-Control-Max-Age": "600",
+			"Cache-Control": "no-store",
+			"Vary": "Origin"
+		}
+	});
+}
+
 async function readJson(request) {
 	const declaredLength = Number(request.headers.get("Content-Length") || 0);
 	if (declaredLength > 16_384) return { ok: false, response: json(413, { error: "payload_too_large" }) };
@@ -166,8 +213,7 @@ async function exchangePairing(request, env) {
 	}
 }
 
-export default {
-	async fetch(request, env) {
+async function handleRequest(request, env) {
 		const url = new URL(request.url);
 
 		if (request.method === "GET" && url.pathname === "/health") {
@@ -206,5 +252,12 @@ export default {
 			return json(501, { error: "not_implemented", message: "This Cloud Gateway route is not available yet." });
 		}
 		return json(404, { error: "not_found" });
+}
+
+export default {
+	async fetch(request, env) {
+		if (request.method === "OPTIONS") return handlePreflight(request, env);
+		const response = await handleRequest(request, env);
+		return applyCors(response, request, env);
 	}
 };
