@@ -1,8 +1,8 @@
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 
-// GitHub Pages serves this app from the repository subpath.
+// GitHub Pages uses a repository subpath; Cloudflare Workers serves from the domain root.
 export default defineConfig({
-  base: '/MYMODS/',
+  base: process.env.GITHUB_ACTIONS === 'true' ? '/MYMODS/' : '/',
   plugins: [react()],
 })
