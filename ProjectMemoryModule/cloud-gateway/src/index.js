@@ -227,6 +227,26 @@ async function revokeCredential(request, env, user) {
 	}
 }
 
+async function listPairings(env, user) {
+	try {
+		const result = await env.DB.prepare(`
+			SELECT id, client_name, client_type, scope_json, permissions_json,
+				status, expires_at, created_at, approved_at, consumed_at
+			FROM pairing_sessions WHERE user_id = ?
+			ORDER BY created_at DESC LIMIT 100
+		`).bind(user.id).all();
+		return json(200, {
+			pairings: (result.results || []).map(item => ({
+				id: item.id, clientName: item.client_name, clientType: item.client_type,
+				scope: JSON.parse(item.scope_json), permissions: JSON.parse(item.permissions_json),
+				status: item.status, expiresAt: item.expires_at, createdAt: item.created_at,
+				approvedAt: item.approved_at, consumedAt: item.consumed_at
+			}))
+		});
+	} catch {
+		return json(503, { error: "pairing_list_unavailable" });
+	}
+}
 async function createPairing(request, env, user) {
 	const parsed = await readJson(request);
 	if (!parsed.ok) return parsed.response;
@@ -665,6 +685,12 @@ async function handleRequest(request, env) {
 				permissions: auth.credential.permissions,
 				expiresAt: auth.credential.expiresAt
 			});
+		}
+
+		if (url.pathname === "/v1/pairings" && request.method === "GET") {
+			const auth = await authenticateRequest(request, env);
+			if (!auth.ok) return auth.response;
+			return listPairings(env, auth.user);
 		}
 
 		if (url.pathname === "/v1/pairings" && request.method === "POST") {
