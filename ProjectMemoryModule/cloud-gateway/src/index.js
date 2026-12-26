@@ -398,10 +398,10 @@ async function handleRequest(request, env) {
 		if (request.method === "GET" && url.pathname === "/health") {
 			return json(200, {
 				name: "PMM Cloud Gateway",
-				status: "pairing-foundation",
+				status: "mcp-foundation",
 				ready: false,
-				capabilities: ["supabase-jwt-verification", "pairing-session-creation", "pairing-approval", "single-use-credential-exchange", "credential-validation", "credential-listing", "credential-revocation"],
-				reason: "MCP routing and data-source integration are not implemented yet."
+				capabilities: ["supabase-jwt-verification", "pairing-session-creation", "pairing-approval", "single-use-credential-exchange", "credential-validation", "credential-listing", "credential-revocation", "authenticated-mcp-json-rpc", "mcp-initialize", "mcp-ping", "mcp-tools-list"],
+				reason: "MCP JSON-RPC foundation is available; tool execution and data-source integration are not implemented yet."
 			});
 		}
 
