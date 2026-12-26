@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { CheckCircle2, Copy, KeyRound, ShieldCheck } from "lucide-react";
 import { cloudConfig } from "./cloud/cloudConfig";
 import { cloudFetch } from "./cloud/supabaseClient";
@@ -15,6 +15,23 @@ export default function CloudPairingPanel({ projects = [], memories = [] }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    if (!cloudConfig.isConfigured) return undefined;
+    cloudFetch("/v1/pairings")
+      .then((result) => {
+        if (!active) return;
+        const items = Array.isArray(result.pairings) ? result.pairings : [];
+        setPairingHistory(items.map((item) => ({
+          ...item,
+          createdAt: Number(item.createdAt) * 1000,
+          approved: ["approved", "consumed"].includes(item.status)
+        })));
+      })
+      .catch((loadError) => { if (active) setError(loadError.message || "Could not load pairing history."); });
+    return () => { active = false; };
+  }, []);
 
   const scope = useMemo(() => {
     if (scopeMode === "workspace") return ["workspace:*"];
@@ -63,9 +80,9 @@ export default function CloudPairingPanel({ projects = [], memories = [] }) {
           permissions: allowedPermissions
         })
       });
-      const createdPairing = { ...result, clientName: clientName.trim(), clientType, approved: false, createdAt: Date.now() };
+      const createdPairing = { ...result, clientName: clientName.trim(), clientType, approved: false, status: "pending", createdAt: Date.now() };
       setPairing(createdPairing);
-      setPairingHistory((current) => [createdPairing, ...current]);
+      setPairingHistory((current) => [createdPairing, ...current.filter((item) => item.id !== createdPairing.id)]);
       setMessage("Pairing request created. Approve it before handing the exchange details to the client.");
     } catch (requestError) {
       setError(requestError.message || "Could not create pairing request.");
@@ -85,7 +102,7 @@ export default function CloudPairingPanel({ projects = [], memories = [] }) {
         body: JSON.stringify({ id: pairing.id, pairingCode: pairing.pairingCode })
       });
       setPairing((current) => ({ ...current, approved: true }));
-      setPairingHistory((current) => current.map((item) => item.id === pairing.id ? { ...item, approved: true } : item));
+      setPairingHistory((current) => current.map((item) => item.id === pairing.id ? { ...item, approved: true, status: "approved" } : item));
       setMessage("Pairing approved. The client can now exchange this one-time code for its credential.");
     } catch (requestError) {
       setError(requestError.message || "Could not approve pairing.");
@@ -210,7 +227,7 @@ export default function CloudPairingPanel({ projects = [], memories = [] }) {
                   <div className="credential-card-title">
                     <strong>{item.clientName}</strong>
                     <span className={"credential-status " + (item.approved ? "credential-status-active" : "credential-status-pending")}>
-                      {item.approved ? "Approved" : "Pending"}
+                      {item.status === "consumed" ? "Connected" : item.status === "expired" ? "Expired" : item.approved ? "Approved" : "Pending"}
                     </span>
                   </div>
                   <span className="credential-card-type">{String(item.clientType || "unknown").toUpperCase()} client</span>
