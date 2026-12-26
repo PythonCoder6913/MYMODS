@@ -62,11 +62,49 @@ function handlePreflight(request, env) {
 }
 
 async function readJson(request) {
+	const MAX_BODY_BYTES = 16_384;
 	const declaredLength = Number(request.headers.get("Content-Length") || 0);
-	if (declaredLength > 16_384) return { ok: false, response: json(413, { error: "payload_too_large" }) };
+
+	if (Number.isFinite(declaredLength) && declaredLength > MAX_BODY_BYTES) {
+		return { ok: false, response: json(413, { error: "payload_too_large" }) };
+	}
+
+	const reader = request.body?.getReader();
+	if (!reader) {
+		return { ok: false, response: json(400, { error: "invalid_json" }) };
+	}
+
 	try {
-		const body = await request.json();
-		if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error("Invalid body");
+		const chunks = [];
+		let totalBytes = 0;
+
+		while (true) {
+			const { done, value } = await reader.read();
+			if (done) break;
+
+			totalBytes += value.byteLength;
+			if (totalBytes > MAX_BODY_BYTES) {
+				await reader.cancel();
+				return { ok: false, response: json(413, { error: "payload_too_large" }) };
+			}
+
+			chunks.push(value);
+		}
+
+		const bytes = new Uint8Array(totalBytes);
+		let offset = 0;
+
+		for (const chunk of chunks) {
+			bytes.set(chunk, offset);
+			offset += chunk.byteLength;
+		}
+
+		const body = JSON.parse(new TextDecoder().decode(bytes));
+
+		if (!body || typeof body !== "object" || Array.isArray(body)) {
+			throw new Error("Invalid body");
+		}
+
 		return { ok: true, body };
 	} catch {
 		return { ok: false, response: json(400, { error: "invalid_json" }) };
