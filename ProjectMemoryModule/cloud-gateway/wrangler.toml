@@ -7,5 +7,5 @@ compatibility_date = "2026-12-20"
 [[d1_databases]]
 binding = "DB"
 database_name = "pmm-cloud-gateway"
-database_id = "REPLACE_WITH_CLOUDFLARE_D1_DATABASE_ID"
+database_id = "c6090d48-b4da-4121-b8a8-c3462e1cd074"
 migrations_dir = "migrations"
