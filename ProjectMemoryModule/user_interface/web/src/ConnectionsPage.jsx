@@ -7,6 +7,7 @@ import { projectRepository } from "./storage/projectRepository";
 import { memoryRepository } from "./storage/memoryRepository";
 import { getAllConnections, saveConnection, removeConnection } from "./storage/connectionRepository";
 import "./ConnectionsPage.css";
+import CloudPairingPanel from "./CloudPairingPanel";
 
 const CATALOG = [
 	{ id: "chatgpt", name: "ChatGPT", category: "ai", description: "Connect ChatGPT through a compatible MCP endpoint.", protocol: "mcp", icon: Bot },
@@ -316,6 +317,8 @@ export default function ConnectionsPage() {
 				</div>
 				<button className="primary-button" onClick={() => startCreate()}><Plus size={17} /> Add custom</button>
 			</div>
+
+			<CloudPairingPanel projects={projects} memories={memories} />
 
 			<section className="connection-bridge-panel">
 					<div className="connection-section-heading">
