@@ -113,3 +113,14 @@
 .credential-revoke-button:hover:not(:disabled){border-color:var(--danger);color:var(--danger)}
 .credential-revoke-button:disabled{opacity:.55;cursor:not-allowed}
 @media(max-width:600px){.credential-card{align-items:stretch;flex-direction:column}.credential-revoke-button{align-self:flex-start}.credential-metadata{grid-template-columns:1fr}.credential-management-heading{align-items:flex-start;flex-direction:column}}
+
+.credential-confirm-backdrop{position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(0,0,0,.58)}
+.credential-confirm-dialog{box-sizing:border-box;width:min(100%,420px);padding:20px;border:1px solid var(--border);border-radius:14px;background:var(--surface);color:var(--text);box-shadow:0 18px 60px rgba(0,0,0,.28)}
+.credential-confirm-dialog h3{margin:0 0 10px;color:var(--text);font-size:16px}
+.credential-confirm-dialog p{margin:0;color:var(--muted);font-size:12px;line-height:1.6}
+.credential-confirm-dialog p strong{color:var(--text)}
+.credential-confirm-actions{display:flex;justify-content:flex-end;gap:9px;margin-top:20px}
+.credential-confirm-actions button{display:inline-flex;align-items:center;justify-content:center;min-height:34px;padding:8px 13px;border:1px solid var(--border);border-radius:8px;font:inherit;font-size:12px;font-weight:650;cursor:pointer}
+.credential-confirm-actions .secondary-button{background:var(--bg);color:var(--text)}
+.credential-confirm-yes{border-color:var(--danger);background:var(--danger);color:#fff}
+.credential-confirm-actions button:disabled{opacity:.55;cursor:not-allowed}
