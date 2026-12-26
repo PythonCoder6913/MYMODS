@@ -351,6 +351,121 @@ async function exchangePairing(request, env) {
 	}
 }
 
+
+const SYNC_DEVICE_TYPES = new Set(["web", "desktop", "mobile"]);
+
+async function requireEnabledSync(env, user) {
+	try {
+		const preferences = await env.DB.prepare(`
+			SELECT enabled, scope_json FROM workspace_sync_preferences
+			WHERE user_id = ? LIMIT 1
+		`).bind(user.id).first();
+		if (!preferences?.enabled) {
+			return { ok: false, response: json(409, { error: "cloud_sync_not_enabled" }) };
+		}
+		const scope = JSON.parse(preferences.scope_json);
+		if (!Array.isArray(scope) || scope.length === 0) {
+			return { ok: false, response: json(409, { error: "sync_scope_not_configured" }) };
+		}
+		return { ok: true, scope };
+	} catch {
+		return { ok: false, response: json(503, { error: "sync_preferences_unavailable" }) };
+	}
+}
+
+async function registerSyncDevice(request, env, user) {
+	const consent = await requireEnabledSync(env, user);
+	if (!consent.ok) return consent.response;
+	const parsed = await readJson(request);
+	if (!parsed.ok) return parsed.response;
+	const { deviceName, clientType = "web" } = parsed.body;
+	if (!validString(deviceName, 80) || !SYNC_DEVICE_TYPES.has(clientType)) {
+		return json(400, { error: "invalid_device", message: "A deviceName (max 80 characters) and supported clientType are required." });
+	}
+
+	const id = crypto.randomUUID();
+	const now = Math.floor(Date.now() / 1000);
+	try {
+		await env.DB.batch([
+			env.DB.prepare(`
+				INSERT INTO workspace_sync_devices
+					(id, user_id, device_name, client_type, status, created_at, last_seen_at)
+				VALUES (?, ?, ?, ?, 'active', ?, ?)
+			`).bind(id, user.id, deviceName.trim(), clientType, now, now),
+			env.DB.prepare(`
+				INSERT INTO workspace_sync_cursors
+					(user_id, device_id, uploaded_global_version, downloaded_global_version, updated_at)
+				VALUES (?, ?, 0, 0, ?)
+			`).bind(user.id, id, now)
+		]);
+		return json(201, {
+			device: {
+				id,
+				deviceName: deviceName.trim(),
+				clientType,
+				status: "active",
+				createdAt: now,
+				lastSeenAt: now
+			},
+			cursor: { uploadedGlobalVersion: 0, downloadedGlobalVersion: 0 }
+		});
+	} catch {
+		return json(503, { error: "sync_device_registration_failed" });
+	}
+}
+
+async function listSyncDevices(env, user) {
+	try {
+		const result = await env.DB.prepare(`
+			SELECT d.id, d.device_name, d.client_type, d.status, d.created_at,
+				d.last_seen_at, d.revoked_at,
+				c.uploaded_global_version, c.downloaded_global_version
+			FROM workspace_sync_devices d
+			LEFT JOIN workspace_sync_cursors c
+				ON c.user_id = d.user_id AND c.device_id = d.id
+			WHERE d.user_id = ?
+			ORDER BY d.created_at DESC
+			LIMIT 100
+		`).bind(user.id).all();
+		return json(200, {
+			devices: (result.results || []).map(item => ({
+				id: item.id,
+				deviceName: item.device_name,
+				clientType: item.client_type,
+				status: item.status,
+				createdAt: item.created_at,
+				lastSeenAt: item.last_seen_at,
+				revokedAt: item.revoked_at,
+				cursor: {
+					uploadedGlobalVersion: item.uploaded_global_version ?? 0,
+					downloadedGlobalVersion: item.downloaded_global_version ?? 0
+				}
+			}))
+		});
+	} catch {
+		return json(503, { error: "sync_device_list_unavailable" });
+	}
+}
+
+async function revokeSyncDevice(request, env, user) {
+	const parsed = await readJson(request);
+	if (!parsed.ok) return parsed.response;
+	const { deviceId } = parsed.body;
+	if (!validString(deviceId, 64)) return json(400, { error: "invalid_device_id" });
+	const now = Math.floor(Date.now() / 1000);
+	try {
+		const result = await env.DB.prepare(`
+			UPDATE workspace_sync_devices
+			SET status = 'revoked', revoked_at = ?
+			WHERE id = ? AND user_id = ? AND status = 'active'
+		`).bind(now, deviceId, user.id).run();
+		if (!result.meta?.changes) return json(404, { error: "sync_device_not_available" });
+		return json(200, { id: deviceId, status: "revoked", revokedAt: now });
+	} catch {
+		return json(503, { error: "sync_device_revocation_failed" });
+	}
+}
+
 const MCP_PROTOCOL_VERSIONS = new Set(["2025-03-26", "2024-11-05"]);
 
 function mcpResult(id, result) {
@@ -468,7 +583,7 @@ async function handleRequest(request, env) {
 				name: "PMM Cloud Gateway",
 				status: "mcp-foundation",
 				ready: false,
-				capabilities: ["supabase-jwt-verification", "pairing-session-creation", "pairing-approval", "single-use-credential-exchange", "credential-validation", "credential-listing", "credential-revocation", "authenticated-mcp-json-rpc", "mcp-initialize", "mcp-ping", "mcp-tools-list"],
+				capabilities: ["supabase-jwt-verification", "pairing-session-creation", "pairing-approval", "single-use-credential-exchange", "credential-validation", "credential-listing", "credential-revocation", "sync-preferences", "sync-device-registration", "sync-device-listing", "sync-device-revocation", "authenticated-mcp-json-rpc", "mcp-initialize", "mcp-ping", "mcp-tools-list"],
 				reason: "MCP JSON-RPC foundation is available; tool execution and data-source integration are not implemented yet."
 			});
 		}
@@ -493,6 +608,24 @@ async function handleRequest(request, env) {
 			const auth = await authenticateRequest(request, env);
 			if (!auth.ok) return auth.response;
 			return updateSyncPreferences(request, env, auth.user);
+		}
+
+		if (url.pathname === "/v1/sync/devices" && request.method === "GET") {
+			const auth = await authenticateRequest(request, env);
+			if (!auth.ok) return auth.response;
+			return listSyncDevices(env, auth.user);
+		}
+
+		if (url.pathname === "/v1/sync/devices" && request.method === "POST") {
+			const auth = await authenticateRequest(request, env);
+			if (!auth.ok) return auth.response;
+			return registerSyncDevice(request, env, auth.user);
+		}
+
+		if (url.pathname === "/v1/sync/devices/revoke" && request.method === "POST") {
+			const auth = await authenticateRequest(request, env);
+			if (!auth.ok) return auth.response;
+			return revokeSyncDevice(request, env, auth.user);
 		}
 
 		if (url.pathname === "/v1/credentials" && request.method === "GET") {
