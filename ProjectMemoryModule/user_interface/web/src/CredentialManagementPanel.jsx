@@ -1,0 +1,127 @@
+import { useCallback, useEffect, useState } from "react";
+import { KeyRound, RefreshCw, ShieldCheck, ShieldOff } from "lucide-react";
+import { cloudConfig } from "./cloud/cloudConfig";
+import { cloudFetch } from "./cloud/supabaseClient";
+
+function formatDate(value) {
+  if (!value) return "Never";
+  const date = new Date(Number(value) * 1000);
+  return Number.isNaN(date.getTime()) ? "Unknown" : date.toLocaleString();
+}
+
+function getDisplayStatus(credential) {
+  if (credential.status === "active" && Number(credential.expiresAt) <= Math.floor(Date.now() / 1000)) return "expired";
+  return credential.status || "unknown";
+}
+
+export default function CredentialManagementPanel() {
+  const [credentials, setCredentials] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [busyId, setBusyId] = useState("");
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+
+  const loadCredentials = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      if (!cloudConfig.isConfigured) throw new Error("Configure PMM Cloud and sign in first.");
+      const result = await cloudFetch("/v1/credentials");
+      setCredentials(Array.isArray(result.credentials) ? result.credentials : []);
+    } catch (requestError) {
+      setError(requestError.message || "Could not load cloud credentials.");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadCredentials();
+  }, [loadCredentials]);
+
+  async function revoke(credential) {
+    if (getDisplayStatus(credential) !== "active") return;
+    if (!window.confirm("Revoke access for " + credential.clientName + "? This client will no longer be able to authenticate with this credential.")) return;
+    setBusyId(credential.id);
+    setError("");
+    setMessage("");
+    try {
+      await cloudFetch("/v1/credentials/revoke", {
+        method: "POST",
+        body: JSON.stringify({ credentialId: credential.id })
+      });
+      setCredentials((current) => current.map((item) => item.id === credential.id
+        ? { ...item, status: "revoked", revokedAt: Math.floor(Date.now() / 1000) }
+        : item));
+      setMessage("Credential revoked. The client can no longer use it.");
+    } catch (requestError) {
+      setError(requestError.message || "Could not revoke this credential.");
+    } finally {
+      setBusyId("");
+    }
+  }
+
+  return (
+    <section className="connection-bridge-panel credential-management-panel">
+      <div className="connection-section-heading credential-management-heading">
+        <div>
+          <h2><KeyRound size={17} /> Cloud credentials</h2>
+          <p>Review credentials issued to your clients and revoke access when it is no longer needed.</p>
+        </div>
+        <button type="button" className="secondary-button" onClick={loadCredentials} disabled={loading || Boolean(busyId)}>
+          <RefreshCw size={14} /> {loading ? "Refreshing..." : "Refresh"}
+        </button>
+      </div>
+
+      {error && <p className="connection-form-error" role="alert">{error}</p>}
+      {message && <p className="connection-note" role="status">{message}</p>}
+
+      {loading ? (
+        <div className="connection-empty">Loading cloud credentials...</div>
+      ) : credentials.length === 0 ? (
+        <div className="connection-empty">
+          <KeyRound size={25} />
+          <strong>No cloud credentials yet</strong>
+          <span>Approved clients will appear here after they exchange a pairing code.</span>
+        </div>
+      ) : (
+        <div className="credential-list">
+          {credentials.map((credential) => {
+            const status = getDisplayStatus(credential);
+            const active = status === "active";
+            return (
+              <article className="credential-card" key={credential.id}>
+                <div className="credential-card-main">
+                  <div className="credential-card-title">
+                    <strong>{credential.clientName || "Unnamed client"}</strong>
+                    <span className={"credential-status credential-status-" + status}>{status}</span>
+                  </div>
+                  <span className="credential-card-type">{String(credential.clientType || "unknown").toUpperCase()} client</span>
+                  <div className="credential-metadata">
+                    <span><b>Scope</b> {(credential.scope || []).join(", ") || "None"}</span>
+                    <span><b>Permissions</b> {(credential.permissions || []).join(", ") || "None"}</span>
+                    <span><b>Expires</b> {formatDate(credential.expiresAt)}</span>
+                    <span><b>Last used</b> {formatDate(credential.lastUsedAt)}</span>
+                    <span><b>Created</b> {formatDate(credential.createdAt)}</span>
+                    {credential.revokedAt ? <span><b>Revoked</b> {formatDate(credential.revokedAt)}</span> : null}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="credential-revoke-button"
+                  onClick={() => revoke(credential)}
+                  disabled={!active || Boolean(busyId)}
+                  title={active ? "Revoke this credential" : "Credential is not active"}
+                >
+                  {busyId === credential.id ? <RefreshCw size={14} /> : active ? <ShieldOff size={14} /> : <ShieldCheck size={14} />}
+                  {busyId === credential.id ? "Revoking..." : active ? "Revoke" : "Unavailable"}
+                </button>
+              </article>
+            );
+          })}
+        </div>
+      )}
+      <p className="connection-note"><ShieldCheck size={15} /> Raw credentials and credential hashes are never displayed in this list.</p>
+    </section>
+  );
+}
