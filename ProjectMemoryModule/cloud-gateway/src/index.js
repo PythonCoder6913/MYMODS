@@ -354,6 +354,25 @@ async function exchangePairing(request, env) {
 
 const SYNC_DEVICE_TYPES = new Set(["web", "desktop", "mobile"]);
 
+function normalizeSyncScope(value) {
+	if (Array.isArray(value)) {
+		return { version: 1, mode: "selected", projects: value, memories: [] };
+	}
+	if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+	if (value.version !== 1 || !["all", "selected"].includes(value.mode)) return null;
+	const projects = value.projects ?? [];
+	const memories = value.memories ?? [];
+	if (!Array.isArray(projects) || !Array.isArray(memories) ||
+		projects.length > 50 || memories.length > 100 ||
+		projects.some(id => !validString(id, 120)) ||
+		memories.some(id => !validString(id, 120)) ||
+		new Set(projects).size !== projects.length ||
+		new Set(memories).size !== memories.length) return null;
+	if (value.mode === "selected" && projects.length === 0 && memories.length === 0) return null;
+	if (value.mode === "all" && (projects.length || memories.length)) return null;
+	return { version: 1, mode: value.mode, projects, memories };
+}
+
 async function requireEnabledSync(env, user) {
 	try {
 		const preferences = await env.DB.prepare(`
@@ -363,8 +382,8 @@ async function requireEnabledSync(env, user) {
 		if (!preferences?.enabled) {
 			return { ok: false, response: json(409, { error: "cloud_sync_not_enabled" }) };
 		}
-		const scope = JSON.parse(preferences.scope_json);
-		if (!Array.isArray(scope) || scope.length === 0) {
+		const scope = normalizeSyncScope(JSON.parse(preferences.scope_json));
+		if (!scope) {
 			return { ok: false, response: json(409, { error: "sync_scope_not_configured" }) };
 		}
 		return { ok: true, scope };
@@ -508,13 +527,9 @@ async function updateSyncPreferences(request, env, user) {
 	if (!parsed.ok) return parsed.response;
 	const { enabled, scope, consentVersion } = parsed.body;
 	if (typeof enabled !== "boolean") return json(400, { error: "invalid_enabled" });
-	if (!Array.isArray(scope) || scope.length > 50 ||
-		scope.some(item => !validString(item, 120)) ||
-		new Set(scope).size !== scope.length) {
-		return json(400, { error: "invalid_scope" });
-	}
-	if (enabled && (!scope.length || !validString(consentVersion, 40))) {
-		return json(400, { error: "explicit_consent_required" });
+	const normalizedScope = normalizeSyncScope(scope);
+	if (enabled && (!normalizedScope || !validString(consentVersion, 40))) {
+		return json(400, { error: "invalid_scope_or_consent" });
 	}
 	const now = Math.floor(Date.now() / 1000);
 	try {
@@ -533,7 +548,7 @@ async function updateSyncPreferences(request, env, user) {
 		`).bind(
 			user.id,
 			enabled ? 1 : 0,
-			JSON.stringify(enabled ? scope : []),
+			JSON.stringify(enabled ? normalizedScope : { version: 1, mode: "selected", projects: [], memories: [] }),
 			enabled ? consentVersion.trim() : null,
 			enabled ? now : null,
 			now
