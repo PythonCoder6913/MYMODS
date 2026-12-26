@@ -77,3 +77,18 @@
 .connection-bridge-token button{display:flex;flex-shrink:0;align-items:center;gap:6px;padding:7px 9px;border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--text);font:inherit;font-size:11px;cursor:pointer}
 .connection-bridge-token button:hover{border-color:var(--accent)}
 @media(max-width:700px){.connection-bridge-form{grid-template-columns:1fr}.connection-bridge-token{align-items:flex-start;flex-direction:column}}
+
+
+.cloud-pairing-panel{margin:0}
+.cloud-pairing-form{display:flex;flex-direction:column;gap:13px}
+.cloud-pairing-form>label{display:flex;flex-direction:column;gap:6px;max-width:520px;color:var(--text);font-size:11px;font-weight:650}
+.cloud-pairing-form input:not([type=checkbox]):not([type=radio]),.cloud-pairing-form select{box-sizing:border-box;width:100%;padding:9px 10px;border:1px solid var(--border);border-radius:7px;background:var(--bg);color:var(--text);font:inherit;font-size:12px}
+.cloud-pairing-scope,.cloud-pairing-permissions{display:flex;flex-direction:column;gap:10px}
+.cloud-pairing-scope>strong,.cloud-pairing-permissions>strong{color:var(--text);font-size:12px}
+.cloud-pairing-result{display:flex;flex-direction:column;gap:11px;padding:13px;border:1px solid var(--border);border-radius:9px;background:var(--bg)}
+.cloud-pairing-result-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;color:var(--text);font-size:13px}
+.cloud-pairing-result-heading span{display:inline-flex;align-items:center;gap:5px;color:var(--success,var(--accent));font-size:11px}
+.cloud-pairing-code{display:grid;gap:5px;padding:10px;border:1px solid var(--border);border-radius:7px;background:var(--surface)}
+.cloud-pairing-code small{margin-top:4px;color:var(--muted);font-size:10px}
+.cloud-pairing-code code{overflow-wrap:anywhere;color:var(--text);font-size:11px;user-select:all}
+.cloud-pairing-result>.primary-button,.cloud-pairing-result>.secondary-button{align-self:flex-start;display:inline-flex;align-items:center;gap:7px}
