@@ -92,3 +92,24 @@
 .cloud-pairing-code small{margin-top:4px;color:var(--muted);font-size:10px}
 .cloud-pairing-code code{overflow-wrap:anywhere;color:var(--text);font-size:11px;user-select:all}
 .cloud-pairing-result>.primary-button,.cloud-pairing-result>.secondary-button{align-self:flex-start;display:inline-flex;align-items:center;gap:7px}
+
+
+.credential-management-panel{margin:0}
+.credential-management-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.credential-management-heading .secondary-button{display:inline-flex;align-items:center;gap:7px;flex-shrink:0}
+.credential-list{display:flex;flex-direction:column;gap:9px}
+.credential-card{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:13px;border:1px solid var(--border);border-radius:9px;background:var(--bg)}
+.credential-card-main{display:flex;min-width:0;flex:1;flex-direction:column;gap:7px}
+.credential-card-title{display:flex;align-items:center;flex-wrap:wrap;gap:9px}
+.credential-card-title>strong{color:var(--text);font-size:13px}
+.credential-status{padding:3px 7px;border:1px solid var(--border);border-radius:20px;color:var(--muted);font-size:9px;font-weight:700;text-transform:uppercase}
+.credential-status-active{border-color:var(--success,var(--accent));color:var(--success,var(--accent))}
+.credential-status-revoked,.credential-status-expired{color:var(--muted)}
+.credential-card-type{color:var(--muted);font-size:10px}
+.credential-metadata{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 14px}
+.credential-metadata span{overflow-wrap:anywhere;color:var(--muted);font-size:10px;line-height:1.5}
+.credential-metadata b{color:var(--text);font-weight:650}
+.credential-revoke-button{display:inline-flex;align-items:center;justify-content:center;gap:6px;flex-shrink:0;min-width:105px;padding:8px 10px;border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--text);font:inherit;font-size:11px;cursor:pointer}
+.credential-revoke-button:hover:not(:disabled){border-color:var(--danger);color:var(--danger)}
+.credential-revoke-button:disabled{opacity:.55;cursor:not-allowed}
+@media(max-width:600px){.credential-card{align-items:stretch;flex-direction:column}.credential-revoke-button{align-self:flex-start}.credential-metadata{grid-template-columns:1fr}.credential-management-heading{align-items:flex-start;flex-direction:column}}
