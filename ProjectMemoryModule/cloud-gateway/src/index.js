@@ -351,6 +351,47 @@ async function exchangePairing(request, env) {
 	}
 }
 
+const MCP_PROTOCOL_VERSIONS = new Set(["2025-03-26", "2024-11-05"]);
+
+function mcpResult(id, result) {
+	return json(200, { jsonrpc: "2.0", id, result });
+}
+
+function mcpError(id, code, message) {
+	return json(200, { jsonrpc: "2.0", id, error: { code, message } });
+}
+
+async function handleMcp(request, env) {
+	if (request.method !== "POST") {
+		return new Response(null, { status: 405, headers: { ...JSON_HEADERS, Allow: "POST" } });
+	}
+	const auth = await authenticateCredential(request, env);
+	if (!auth.ok) return auth.response;
+	const parsed = await readJson(request);
+	if (!parsed.ok) return parsed.response;
+	const message = parsed.body;
+	if (message.jsonrpc !== "2.0" || typeof message.method !== "string" ||
+		(message.id !== undefined && !(typeof message.id === "string" || (typeof message.id === "number" && Number.isFinite(message.id))))) {
+		return mcpError(message.id ?? null, -32600, "Invalid Request");
+	}
+	if (message.id === undefined) {
+		return new Response(null, { status: 202, headers: { "Cache-Control": "no-store" } });
+	}
+	if (message.method === "initialize") {
+		const requestedVersion = message.params?.protocolVersion;
+		const protocolVersion = MCP_PROTOCOL_VERSIONS.has(requestedVersion) ? requestedVersion : "2025-03-26";
+		return mcpResult(message.id, {
+			protocolVersion,
+			capabilities: { tools: { listChanged: false } },
+			serverInfo: { name: "pmm-cloud-gateway", version: "0.1.0" },
+			instructions: "PMM MCP Gateway. Available tools will appear after data-source integration is configured."
+		});
+	}
+	if (message.method === "ping") return mcpResult(message.id, {});
+	if (message.method === "tools/list") return mcpResult(message.id, { tools: [] });
+	if (message.method === "tools/call") return mcpError(message.id, -32601, "No MCP tools are registered yet.");
+	return mcpError(message.id, -32601, "Method not found");
+}
 async function handleRequest(request, env) {
 		const url = new URL(request.url);
 
@@ -363,6 +404,8 @@ async function handleRequest(request, env) {
 				reason: "MCP routing and data-source integration are not implemented yet."
 			});
 		}
+
+		if (url.pathname === "/mcp") return handleMcp(request, env);
 
 		if (url.pathname === "/v1/session" && request.method === "GET") {
 			const auth = await authenticateRequest(request, env);
