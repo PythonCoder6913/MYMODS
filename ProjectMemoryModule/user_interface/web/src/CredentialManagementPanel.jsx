@@ -10,8 +10,13 @@ function formatDate(value) {
 }
 
 function getDisplayStatus(credential) {
-  if (credential.status === "active" && Number(credential.expiresAt) <= Math.floor(Date.now() / 1000)) return "expired";
-  return credential.status || "unknown";
+  const status = String(credential.status || "unknown").trim().toLowerCase();
+  if (status === "active" && Number(credential.expiresAt) <= Math.floor(Date.now() / 1000)) return "expired";
+  return status;
+}
+
+function isVisibleCredential(credential) {
+  return getDisplayStatus(credential) !== "revoked";
 }
 
 export default function CredentialManagementPanel() {
@@ -83,7 +88,7 @@ export default function CredentialManagementPanel() {
 
       {loading ? (
         <div className="connection-empty">Loading cloud credentials...</div>
-      ) : credentials.filter((item) => getDisplayStatus(item) !== "revoked").length === 0 ? (
+      ) : credentials.filter(isVisibleCredential).length === 0 ? (
         <div className="connection-empty">
           <KeyRound size={25} />
           <strong>No credentials to show</strong>
@@ -91,7 +96,7 @@ export default function CredentialManagementPanel() {
         </div>
       ) : (
         <div className="credential-list">
-          {credentials.filter((item) => getDisplayStatus(item) !== "revoked").map((credential) => {
+          {credentials.filter(isVisibleCredential).map((credential) => {
             const status = getDisplayStatus(credential);
             const active = status === "active";
             return (
