@@ -17,6 +17,8 @@ import {
 	restoreWorkspaceVersion,
 } from "./storage/versionRepository";
 import "./HistoryPage.css";
+import { cloudConfig } from "./cloud/cloudConfig";
+import { cloudFetch } from "./cloud/supabaseClient";
 
 const FILTERS = [
 	{ id: "all", label: "All activity" },
@@ -397,6 +399,10 @@ function MemoryVersionCard({ memory, state, created }) {
 
 export default function HistoryPage({ onWorkspaceRestored }) {
 	const [history, setHistory] = useState([]);
+	const [historySection, setHistorySection] = useState("workspace");
+	const [connectionHistory, setConnectionHistory] = useState([]);
+	const [connectionHistoryLoading, setConnectionHistoryLoading] = useState(false);
+	const [connectionHistoryError, setConnectionHistoryError] = useState("");
 	const [currentVersion, setCurrentVersion] = useState(0);
 	const [filter, setFilter] = useState("all");
 	const [loading, setLoading] = useState(true);
@@ -432,6 +438,58 @@ export default function HistoryPage({ onWorkspaceRestored }) {
 			}
 		}
 		loadHistory();
+		return () => { active = false; };
+	}, []);
+
+	useEffect(() => {
+		let active = true;
+		async function loadConnectionHistory() {
+			if (!cloudConfig.isConfigured) {
+				setConnectionHistory([]);
+				return;
+			}
+			setConnectionHistoryLoading(true);
+			setConnectionHistoryError("");
+			try {
+				const [pairingResult, credentialResult] = await Promise.all([
+					cloudFetch("/v1/pairings"),
+					cloudFetch("/v1/credentials"),
+				]);
+				if (!active) return;
+				const pairings = Array.isArray(pairingResult.pairings) ? pairingResult.pairings : [];
+				const credentials = Array.isArray(credentialResult.credentials) ? credentialResult.credentials : [];
+				const pairingRows = pairings.map((item) => ({
+					id: "pairing:" + item.id,
+					kind: "pairing",
+					name: item.clientName || "Unnamed client",
+					clientType: item.clientType || "unknown",
+					status: item.status !== "consumed" && Number(item.expiresAt) <= Math.floor(Date.now() / 1000) ? "expired" : item.status,
+					scope: item.scope || [],
+					permissions: item.permissions || [],
+					createdAt: Number(item.createdAt) * 1000,
+					approvedAt: item.approvedAt ? Number(item.approvedAt) * 1000 : null,
+					consumedAt: item.consumedAt ? Number(item.consumedAt) * 1000 : null,
+					expiresAt: Number(item.expiresAt) * 1000,
+				}));
+				const credentialRows = credentials
+					.filter((item) => item.status === "revoked" && item.revokedAt)
+					.map((item) => ({
+						id: "revoked:" + item.id,
+						kind: "revocation",
+						name: item.clientName || "Unnamed client",
+						clientType: item.clientType || "unknown",
+						status: "revoked",
+						createdAt: Number(item.revokedAt) * 1000,
+						credentialCreatedAt: Number(item.createdAt) * 1000,
+					}));
+				setConnectionHistory([...pairingRows, ...credentialRows].sort((a, b) => b.createdAt - a.createdAt));
+			} catch (loadError) {
+				if (active) setConnectionHistoryError(loadError.message || "Could not load connection history.");
+			} finally {
+				if (active) setConnectionHistoryLoading(false);
+			}
+		}
+		loadConnectionHistory();
 		return () => { active = false; };
 	}, []);
 
@@ -640,6 +698,43 @@ export default function HistoryPage({ onWorkspaceRestored }) {
 						<div className="history-version"><span>Current version</span><strong>#{currentVersion}</strong></div>
 					</div>
 
+					<div className="history-section-tabs" role="tablist" aria-label="History category">
+						<button type="button" role="tab" aria-selected={historySection === "workspace"} className={historySection === "workspace" ? "selected" : ""} onClick={() => setHistorySection("workspace")}>Workspace</button>
+						<button type="button" role="tab" aria-selected={historySection === "connections"} className={historySection === "connections" ? "selected" : ""} onClick={() => setHistorySection("connections")}>Connections</button>
+					</div>
+
+					{historySection === "connections" ? (
+						connectionHistoryLoading ? (
+							<div className="history-empty"><RefreshCw className="history-loading-icon" size={22} /><p>Loading connection history...</p></div>
+						) : connectionHistoryError ? (
+							<div className="history-empty"><p>{connectionHistoryError}</p></div>
+						) : connectionHistory.length === 0 ? (
+							<div className="history-empty"><Activity size={28} /><h2>No connection history yet</h2><p>Pairing requests, credential issuance and revocations will appear here.</p></div>
+						) : (
+							<div className="history-timeline">
+								{connectionHistory.map((item) => (
+									<article className="history-entry connection-history-entry" key={item.id}>
+										<div className="history-entry-icon"><Activity size={17} /></div>
+										<div className="history-entry-content">
+											<div className="history-entry-topline">
+												<strong>{item.kind === "revocation" ? "Credential revoked" : item.status === "consumed" ? "Credential issued" : item.status === "expired" ? "Pairing expired" : item.status === "approved" ? "Pairing approved" : "Pairing requested"}</strong>
+												<span className="history-reason">{item.status}</span>
+											</div>
+											<div className="history-entry-meta">
+												<strong>{item.name}</strong><span>{String(item.clientType).toUpperCase()} client</span><span>{formatDate(item.createdAt)}</span>
+												{item.kind === "pairing" && <span>Scope: {item.scope.join(", ") || "None"}</span>}
+												{item.kind === "pairing" && <span>Permissions: {item.permissions.join(", ") || "None"}</span>}
+												{item.approvedAt && <span>Approved: {formatDate(item.approvedAt)}</span>}
+												{item.consumedAt && <span>Credential exchanged: {formatDate(item.consumedAt)}</span>}
+												{item.kind === "revocation" && <span>Credential issued: {formatDate(item.credentialCreatedAt)}</span>}
+												{item.kind === "pairing" && <span>Pairing ID: {item.id.replace("pairing:", "")}</span>}
+												</div>
+										</div>
+									</article>
+								))}
+							</div>
+						)
+					) : (
 					<div className="history-toolbar">
 						<div className="history-filters" role="group" aria-label="Filter history">
 							{FILTERS.map((item) => (
@@ -685,6 +780,7 @@ export default function HistoryPage({ onWorkspaceRestored }) {
 								);
 							})}
 						</div>
+					)}
 					)}
 
 				</>
