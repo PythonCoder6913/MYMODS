@@ -127,6 +127,106 @@ function validString(value, maxLength) {
 	return typeof value === "string" && value.trim().length > 0 && value.trim().length <= maxLength;
 }
 
+
+function credentialUnauthorized() {
+	return new Response(JSON.stringify({ error: "invalid_credential" }), {
+		status: 401,
+		headers: { ...JSON_HEADERS, "WWW-Authenticate": "Bearer" }
+	});
+}
+
+async function authenticateCredential(request, env) {
+	const token = /^Bearer\s+(.+)$/i.exec(request.headers.get("Authorization") || "")?.[1] || "";
+	if (!token || token.length > 256) return { ok: false, response: credentialUnauthorized() };
+
+	const now = Math.floor(Date.now() / 1000);
+	try {
+		const credentialHash = await sha256(token);
+		const credential = await env.DB.prepare(\`
+			SELECT id, user_id, client_name, client_type, scope_json, permissions_json, expires_at
+			FROM connection_credentials
+			WHERE credential_hash = ? AND status = 'active' AND expires_at > ?
+			LIMIT 1
+		\`).bind(credentialHash, now).first();
+
+		if (!credential) return { ok: false, response: credentialUnauthorized() };
+
+		const touched = await env.DB.prepare(\`
+			UPDATE connection_credentials
+			SET last_used_at = ?
+			WHERE id = ? AND status = 'active' AND expires_at > ?
+		\`).bind(now, credential.id, now).run();
+
+		if (!touched.meta?.changes) return { ok: false, response: credentialUnauthorized() };
+
+		return {
+			ok: true,
+			credential: {
+				id: credential.id,
+				userId: credential.user_id,
+				clientName: credential.client_name,
+				clientType: credential.client_type,
+				scope: JSON.parse(credential.scope_json),
+				permissions: JSON.parse(credential.permissions_json),
+				expiresAt: credential.expires_at
+			}
+		};
+	} catch {
+		return { ok: false, response: json(503, { error: "credential_validation_failed" }) };
+	}
+}
+
+async function listCredentials(env, user) {
+	try {
+		const result = await env.DB.prepare(\`
+			SELECT id, client_name, client_type, scope_json, permissions_json,
+				status, expires_at, created_at, last_used_at, revoked_at
+			FROM connection_credentials
+			WHERE user_id = ?
+			ORDER BY created_at DESC
+			LIMIT 100
+		\`).bind(user.id).all();
+
+		return json(200, {
+			credentials: (result.results || []).map(item => ({
+				id: item.id,
+				clientName: item.client_name,
+				clientType: item.client_type,
+				scope: JSON.parse(item.scope_json),
+				permissions: JSON.parse(item.permissions_json),
+				status: item.status,
+				expiresAt: item.expires_at,
+				createdAt: item.created_at,
+				lastUsedAt: item.last_used_at,
+				revokedAt: item.revoked_at
+			}))
+		});
+	} catch {
+		return json(503, { error: "credential_list_unavailable" });
+	}
+}
+
+async function revokeCredential(request, env, user) {
+	const parsed = await readJson(request);
+	if (!parsed.ok) return parsed.response;
+	const { credentialId } = parsed.body;
+	if (!validString(credentialId, 64)) return json(400, { error: "invalid_credential_id" });
+
+	const now = Math.floor(Date.now() / 1000);
+	try {
+		const result = await env.DB.prepare(\`
+			UPDATE connection_credentials
+			SET status = 'revoked', revoked_at = ?
+			WHERE id = ? AND user_id = ? AND status = 'active'
+		\`).bind(now, credentialId, user.id).run();
+
+		if (!result.meta?.changes) return json(404, { error: "credential_not_available" });
+		return json(200, { id: credentialId, status: "revoked" });
+	} catch {
+		return json(503, { error: "credential_revocation_failed" });
+	}
+}
+
 async function createPairing(request, env, user) {
 	const parsed = await readJson(request);
 	if (!parsed.ok) return parsed.response;
@@ -268,6 +368,31 @@ async function handleRequest(request, env) {
 			const auth = await authenticateRequest(request, env);
 			if (!auth.ok) return auth.response;
 			return json(200, { authenticated: true, user: auth.user });
+		}
+
+
+		if (url.pathname === "/v1/credentials" && request.method === "GET") {
+			const auth = await authenticateRequest(request, env);
+			if (!auth.ok) return auth.response;
+			return listCredentials(env, auth.user);
+		}
+
+		if (url.pathname === "/v1/credentials/revoke" && request.method === "POST") {
+			const auth = await authenticateRequest(request, env);
+			if (!auth.ok) return auth.response;
+			return revokeCredential(request, env, auth.user);
+		}
+
+		if (url.pathname === "/v1/credential" && request.method === "GET") {
+			const auth = await authenticateCredential(request, env);
+			if (!auth.ok) return auth.response;
+			return json(200, {
+				authenticated: true,
+				client: { name: auth.credential.clientName, type: auth.credential.clientType },
+				scope: auth.credential.scope,
+				permissions: auth.credential.permissions,
+				expiresAt: auth.credential.expiresAt
+			});
 		}
 
 		if (url.pathname === "/v1/pairings" && request.method === "POST") {
