@@ -361,6 +361,74 @@ function mcpError(id, code, message) {
 	return json(200, { jsonrpc: "2.0", id, error: { code, message } });
 }
 
+
+async function getSyncPreferences(env, user) {
+	try {
+		const row = await env.DB.prepare(`
+			SELECT enabled, scope_json, consent_version, enabled_at, updated_at
+			FROM workspace_sync_preferences WHERE user_id = ? LIMIT 1
+		`).bind(user.id).first();
+		return json(200, {
+			preferences: row ? {
+				enabled: Boolean(row.enabled),
+				scope: JSON.parse(row.scope_json),
+				consentVersion: row.consent_version,
+				enabledAt: row.enabled_at,
+				updatedAt: row.updated_at
+			} : {
+				enabled: false,
+				scope: [],
+				consentVersion: null,
+				enabledAt: null,
+				updatedAt: null
+			}
+		});
+	} catch {
+		return json(503, { error: "sync_preferences_unavailable" });
+	}
+}
+
+async function updateSyncPreferences(request, env, user) {
+	const parsed = await readJson(request);
+	if (!parsed.ok) return parsed.response;
+	const { enabled, scope, consentVersion } = parsed.body;
+	if (typeof enabled !== "boolean") return json(400, { error: "invalid_enabled" });
+	if (!Array.isArray(scope) || scope.length > 50 ||
+		scope.some(item => !validString(item, 120)) ||
+		new Set(scope).size !== scope.length) {
+		return json(400, { error: "invalid_scope" });
+	}
+	if (enabled && (!scope.length || !validString(consentVersion, 40))) {
+		return json(400, { error: "explicit_consent_required" });
+	}
+	const now = Math.floor(Date.now() / 1000);
+	try {
+		await env.DB.prepare(`
+			INSERT INTO workspace_sync_preferences
+				(user_id, enabled, scope_json, consent_version, enabled_at, updated_at)
+			VALUES (?, ?, ?, ?, ?, ?)
+			ON CONFLICT(user_id) DO UPDATE SET
+				enabled = excluded.enabled,
+				scope_json = excluded.scope_json,
+				consent_version = excluded.consent_version,
+				enabled_at = CASE WHEN excluded.enabled = 1
+					THEN COALESCE(workspace_sync_preferences.enabled_at, excluded.enabled_at)
+					ELSE NULL END,
+				updated_at = excluded.updated_at
+		`).bind(
+			user.id,
+			enabled ? 1 : 0,
+			JSON.stringify(enabled ? scope : []),
+			enabled ? consentVersion.trim() : null,
+			enabled ? now : null,
+			now
+		).run();
+		return getSyncPreferences(env, user);
+	} catch {
+		return json(503, { error: "sync_preferences_update_failed" });
+	}
+}
+
 async function handleMcp(request, env) {
 	if (request.method !== "POST") {
 		return new Response(null, { status: 405, headers: { ...JSON_HEADERS, Allow: "POST" } });
@@ -413,6 +481,19 @@ async function handleRequest(request, env) {
 			return json(200, { authenticated: true, user: auth.user });
 		}
 
+
+		
+		if (url.pathname === "/v1/sync/preferences" && request.method === "GET") {
+			const auth = await authenticateRequest(request, env);
+			if (!auth.ok) return auth.response;
+			return getSyncPreferences(env, auth.user);
+		}
+
+		if (url.pathname === "/v1/sync/preferences" && request.method === "POST") {
+			const auth = await authenticateRequest(request, env);
+			if (!auth.ok) return auth.response;
+			return updateSyncPreferences(request, env, auth.user);
+		}
 
 		if (url.pathname === "/v1/credentials" && request.method === "GET") {
 			const auth = await authenticateRequest(request, env);
