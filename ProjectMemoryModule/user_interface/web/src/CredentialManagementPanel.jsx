@@ -45,6 +45,10 @@ export default function CredentialManagementPanel() {
     loadCredentials();
   }, [loadCredentials]);
 
+  const visibleCredentials = credentials.filter(isVisibleCredential);
+  const activeCount = visibleCredentials.filter((item) => getDisplayStatus(item) === "active").length;
+  const expiredCount = visibleCredentials.filter((item) => getDisplayStatus(item) === "expired").length;
+
   async function revoke(credential) {
     if (getDisplayStatus(credential) !== "active") return;
     setConfirmCredential(credential);
@@ -86,9 +90,17 @@ export default function CredentialManagementPanel() {
       {error && <p className="connection-form-error" role="alert">{error}</p>}
       {message && <p className="connection-note" role="status">{message}</p>}
 
+      {!loading && visibleCredentials.length > 0 && (
+        <div className="credential-lifecycle-summary" aria-label="Credential status summary">
+          <div><strong>{visibleCredentials.length}</strong><span>Total issued</span></div>
+          <div><strong>{activeCount}</strong><span>Active</span></div>
+          <div><strong>{expiredCount}</strong><span>Expired</span></div>
+        </div>
+      )}
+
       {loading ? (
         <div className="connection-empty">Loading cloud credentials...</div>
-      ) : credentials.filter(isVisibleCredential).length === 0 ? (
+      ) : visibleCredentials.length === 0 ? (
         <div className="connection-empty">
           <KeyRound size={25} />
           <strong>No credentials to show</strong>
@@ -96,7 +108,7 @@ export default function CredentialManagementPanel() {
         </div>
       ) : (
         <div className="credential-list">
-          {credentials.filter(isVisibleCredential).map((credential) => {
+          {visibleCredentials.map((credential) => {
             const status = getDisplayStatus(credential);
             const active = status === "active";
             return (
@@ -111,7 +123,7 @@ export default function CredentialManagementPanel() {
                     <span><b>Scope</b> {(credential.scope || []).join(", ") || "None"}</span>
                     <span><b>Permissions</b> {(credential.permissions || []).join(", ") || "None"}</span>
                     <span><b>Expires</b> {formatDate(credential.expiresAt)}</span>
-                    <span><b>Last used</b> {formatDate(credential.lastUsedAt)}</span>
+                    <span><b>Last used</b> {credential.lastUsedAt ? formatDate(credential.lastUsedAt) : "Never used"}</span>
                     <span><b>Created</b> {formatDate(credential.createdAt)}</span>
                     {credential.revokedAt ? <span><b>Revoked</b> {formatDate(credential.revokedAt)}</span> : null}
                   </div>
