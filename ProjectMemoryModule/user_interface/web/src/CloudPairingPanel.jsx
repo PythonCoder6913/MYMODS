@@ -11,6 +11,7 @@ export default function CloudPairingPanel({ projects = [], memories = [] }) {
   const [selectedMemories, setSelectedMemories] = useState([]);
   const [permissions, setPermissions] = useState({ read: true, change: false });
   const [pairing, setPairing] = useState(null);
+  const [pairingHistory, setPairingHistory] = useState([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -62,7 +63,9 @@ export default function CloudPairingPanel({ projects = [], memories = [] }) {
           permissions: allowedPermissions
         })
       });
-      setPairing({ ...result, clientName: clientName.trim(), clientType, approved: false });
+      const createdPairing = { ...result, clientName: clientName.trim(), clientType, approved: false, createdAt: Date.now() };
+      setPairing(createdPairing);
+      setPairingHistory((current) => [createdPairing, ...current]);
       setMessage("Pairing request created. Approve it before handing the exchange details to the client.");
     } catch (requestError) {
       setError(requestError.message || "Could not create pairing request.");
@@ -82,6 +85,7 @@ export default function CloudPairingPanel({ projects = [], memories = [] }) {
         body: JSON.stringify({ id: pairing.id, pairingCode: pairing.pairingCode })
       });
       setPairing((current) => ({ ...current, approved: true }));
+      setPairingHistory((current) => current.map((item) => item.id === pairing.id ? { ...item, approved: true } : item));
       setMessage("Pairing approved. The client can now exchange this one-time code for its credential.");
     } catch (requestError) {
       setError(requestError.message || "Could not approve pairing.");
@@ -190,6 +194,39 @@ export default function CloudPairingPanel({ projects = [], memories = [] }) {
           )}
           <button className="secondary-button" type="button" onClick={resetPairing}>Close pairing details</button>
           <p className="connection-note">The client must POST the copied ID and code to the exchange endpoint. The returned Bearer credential is shown only once. Never paste it into public chats or commit it to source control.</p>
+        </div>
+      )}
+
+      {pairingHistory.length > 0 && (
+        <div className="cloud-pairing-history">
+          <div className="connection-section-heading">
+            <h3>Recent pairings</h3>
+            <p>Pairing requests created during this page session. Closing details will not remove them from this list.</p>
+          </div>
+          <div className="credential-list">
+            {pairingHistory.map((item) => (
+              <article className="credential-card" key={item.id}>
+                <div className="credential-card-main">
+                  <div className="credential-card-title">
+                    <strong>{item.clientName}</strong>
+                    <span className={"credential-status " + (item.approved ? "credential-status-active" : "credential-status-pending")}>
+                      {item.approved ? "Approved" : "Pending"}
+                    </span>
+                  </div>
+                  <span className="credential-card-type">{String(item.clientType || "unknown").toUpperCase()} client</span>
+                  <div className="credential-metadata">
+                    <span><b>Created</b> {new Date(item.createdAt).toLocaleString()}</span>
+                    <span><b>Pairing ID</b> {item.id}</span>
+                  </div>
+                </div>
+                {pairing?.id === item.id ? (
+                  <span className="connection-note">Details open</span>
+                ) : (
+                  <span className="connection-note">Details closed</span>
+                )}
+              </article>
+            ))}
+          </div>
         </div>
       )}
 
