@@ -20,6 +20,7 @@ export default function CredentialManagementPanel() {
   const [busyId, setBusyId] = useState("");
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const [confirmCredential, setConfirmCredential] = useState(null);
 
   const loadCredentials = useCallback(async () => {
     setLoading(true);
@@ -41,7 +42,13 @@ export default function CredentialManagementPanel() {
 
   async function revoke(credential) {
     if (getDisplayStatus(credential) !== "active") return;
-    if (!window.confirm("Revoke access for " + credential.clientName + "? This client will no longer be able to authenticate with this credential.")) return;
+    setConfirmCredential(credential);
+  }
+
+  async function confirmRevoke() {
+    if (!confirmCredential) return;
+    const credential = confirmCredential;
+    setConfirmCredential(null);
     setBusyId(credential.id);
     setError("");
     setMessage("");
@@ -50,9 +57,7 @@ export default function CredentialManagementPanel() {
         method: "POST",
         body: JSON.stringify({ credentialId: credential.id })
       });
-      setCredentials((current) => current.map((item) => item.id === credential.id
-        ? { ...item, status: "revoked", revokedAt: Math.floor(Date.now() / 1000) }
-        : item));
+      setCredentials((current) => current.filter((item) => item.id !== credential.id));
       setMessage("Credential revoked. The client can no longer use it.");
     } catch (requestError) {
       setError(requestError.message || "Could not revoke this credential.");
@@ -78,15 +83,15 @@ export default function CredentialManagementPanel() {
 
       {loading ? (
         <div className="connection-empty">Loading cloud credentials...</div>
-      ) : credentials.length === 0 ? (
+      ) : credentials.filter((item) => getDisplayStatus(item) !== "revoked").length === 0 ? (
         <div className="connection-empty">
           <KeyRound size={25} />
-          <strong>No cloud credentials yet</strong>
-          <span>Approved clients will appear here after they exchange a pairing code.</span>
+          <strong>No credentials to show</strong>
+          <span>Approved clients will appear here after they exchange a pairing code. Revoked credentials are hidden.</span>
         </div>
       ) : (
         <div className="credential-list">
-          {credentials.map((credential) => {
+          {credentials.filter((item) => getDisplayStatus(item) !== "revoked").map((credential) => {
             const status = getDisplayStatus(credential);
             const active = status === "active";
             return (
@@ -122,6 +127,18 @@ export default function CredentialManagementPanel() {
         </div>
       )}
       <p className="connection-note"><ShieldCheck size={15} /> Raw credentials and credential hashes are never displayed in this list.</p>
+      {confirmCredential && (
+        <div className="credential-confirm-backdrop" role="presentation">
+          <div className="credential-confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="credential-confirm-title">
+            <h3 id="credential-confirm-title">Revoke credential?</h3>
+            <p>Revoke access for <strong>{confirmCredential.clientName || "this client"}</strong>? This client will no longer be able to authenticate with this credential.</p>
+            <div className="credential-confirm-actions">
+              <button type="button" className="secondary-button" onClick={() => setConfirmCredential(null)}>No</button>
+              <button type="button" className="credential-confirm-yes" onClick={confirmRevoke}>Yes, revoke</button>
+            </div>
+          </div>
+        </div>
+      )}
     </section>
   );
 }
