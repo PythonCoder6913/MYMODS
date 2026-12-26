@@ -735,7 +735,8 @@ export default function HistoryPage({ onWorkspaceRestored }) {
 							</div>
 						)
 					) : (
-					<div className="history-toolbar">
+						<>
+						<div className="history-toolbar">
 						<div className="history-filters" role="group" aria-label="Filter history">
 							{FILTERS.map((item) => (
 								<button key={item.id} type="button" className={filter === item.id ? "selected" : ""} onClick={() => setFilter(item.id)}>
@@ -780,7 +781,8 @@ export default function HistoryPage({ onWorkspaceRestored }) {
 								);
 							})}
 						</div>
-					)}
+						)}
+						</>
 					)}
 
 				</>
