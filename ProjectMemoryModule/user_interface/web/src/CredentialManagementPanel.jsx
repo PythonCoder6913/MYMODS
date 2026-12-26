@@ -88,13 +88,7 @@ export default function CredentialManagementPanel() {
 
       {loading ? (
         <div className="connection-empty">Loading cloud credentials...</div>
-      ) : credentials.filter(isVisibleCredential).length === 0 ? (
-        <div className="connection-empty">
-          <KeyRound size={25} />
-          <strong>No credentials to show</strong>
-          <span>Approved clients will appear here after they exchange a pairing code. Revoked credentials are hidden.</span>
-        </div>
-      ) : (
+      ) : credentials.filter(isVisibleCredential).length > 0 ? (
         <div className="credential-list">
           {credentials.filter(isVisibleCredential).map((credential) => {
             const status = getDisplayStatus(credential);
@@ -131,7 +125,9 @@ export default function CredentialManagementPanel() {
           })}
         </div>
       )}
-      <p className="connection-note"><ShieldCheck size={15} /> Raw credentials and credential hashes are never displayed in this list.</p>
+      {credentials.filter(isVisibleCredential).length > 0 && (
+        <p className="connection-note"><ShieldCheck size={15} /> Raw credentials and credential hashes are never displayed in this list.</p>
+      )}
       {confirmCredential && (
         <div className="credential-confirm-backdrop" role="presentation">
           <div className="credential-confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="credential-confirm-title">
