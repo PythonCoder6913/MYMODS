@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { CheckCircle2, Copy, KeyRound, ShieldCheck } from "lucide-react";
 import { cloudConfig } from "./cloud/cloudConfig";
 import { cloudFetch } from "./cloud/supabaseClient";
@@ -11,33 +11,9 @@ export default function CloudPairingPanel({ projects = [], memories = [] }) {
   const [selectedMemories, setSelectedMemories] = useState([]);
   const [permissions, setPermissions] = useState({ read: true, change: false });
   const [pairing, setPairing] = useState(null);
-  const [pairingHistory, setPairingHistory] = useState([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
-
-  useEffect(() => {
-    let active = true;
-    if (!cloudConfig.isConfigured) return undefined;
-    cloudFetch("/v1/pairings")
-      .then((result) => {
-        if (!active) return;
-        const items = Array.isArray(result.pairings) ? result.pairings : [];
-        const now = Math.floor(Date.now() / 1000);
-        setPairingHistory(items.map((item) => {
-          const expired = item.status !== "consumed" && Number(item.expiresAt) <= now;
-          const effectiveStatus = expired ? "expired" : item.status;
-          return {
-            ...item,
-            createdAt: Number(item.createdAt) * 1000,
-            effectiveStatus,
-            approved: ["approved", "consumed"].includes(effectiveStatus)
-          };
-        }));
-      })
-      .catch((loadError) => { if (active) setError(loadError.message || "Could not load pairing history."); });
-    return () => { active = false; };
-  }, []);
 
   const scope = useMemo(() => {
     if (scopeMode === "workspace") return ["workspace:*"];
@@ -88,7 +64,6 @@ export default function CloudPairingPanel({ projects = [], memories = [] }) {
       });
       const createdPairing = { ...result, clientName: clientName.trim(), clientType, approved: false, status: "pending", effectiveStatus: "pending", createdAt: Date.now() };
       setPairing(createdPairing);
-      setPairingHistory((current) => [createdPairing, ...current.filter((item) => item.id !== createdPairing.id)]);
       setMessage("Pairing request created. Approve it before handing the exchange details to the client.");
     } catch (requestError) {
       setError(requestError.message || "Could not create pairing request.");
@@ -108,7 +83,6 @@ export default function CloudPairingPanel({ projects = [], memories = [] }) {
         body: JSON.stringify({ id: pairing.id, pairingCode: pairing.pairingCode })
       });
       setPairing((current) => ({ ...current, approved: true }));
-      setPairingHistory((current) => current.map((item) => item.id === pairing.id ? { ...item, approved: true, status: "approved", effectiveStatus: "approved" } : item));
       setMessage("Pairing approved. The client can now exchange this one-time code for its credential.");
     } catch (requestError) {
       setError(requestError.message || "Could not approve pairing.");
@@ -217,39 +191,6 @@ export default function CloudPairingPanel({ projects = [], memories = [] }) {
           )}
           <button className="secondary-button" type="button" onClick={resetPairing}>Close pairing details</button>
           <p className="connection-note">The client must POST the copied ID and code to the exchange endpoint. The returned Bearer credential is shown only once. Never paste it into public chats or commit it to source control.</p>
-        </div>
-      )}
-
-      {pairingHistory.length > 0 && (
-        <div className="cloud-pairing-history">
-          <div className="connection-section-heading">
-            <h3>Recent pairings</h3>
-            <p>Pairing history for this account. Pairing codes are never stored or recoverable after closing details.</p>
-          </div>
-          <div className="credential-list">
-            {pairingHistory.map((item) => (
-              <article className="credential-card" key={item.id}>
-                <div className="credential-card-main">
-                  <div className="credential-card-title">
-                    <strong>{item.clientName}</strong>
-                    <span className={"credential-status " + (item.approved ? "credential-status-active" : "credential-status-pending")}>
-                      {item.effectiveStatus === "consumed" ? "Credential issued" : item.effectiveStatus === "expired" ? "Expired" : item.effectiveStatus === "approved" ? "Approved" : "Pending"}
-                    </span>
-                  </div>
-                  <span className="credential-card-type">{String(item.clientType || "unknown").toUpperCase()} client</span>
-                  <div className="credential-metadata">
-                    <span><b>Created</b> {new Date(item.createdAt).toLocaleString()}</span>
-                    <span><b>Pairing ID</b> {item.id}</span>
-                  </div>
-                </div>
-                {pairing?.id === item.id ? (
-                  <span className="connection-note">Details open</span>
-                ) : (
-                  <span className="connection-note">Details closed</span>
-                )}
-              </article>
-            ))}
-          </div>
         </div>
       )}
 
