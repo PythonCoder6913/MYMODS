@@ -66,6 +66,10 @@ Do not configure a live deployment until the authentication and authorization fl
 - `POST /v1/pairings/approve` — requires the same authenticated PMM account that owns the pairing. Requires the pairing ID and code, and only approves a still-pending, unexpired request.
 - `POST /v1/pairings/exchange` — accepts the pairing ID and code, and returns a client-specific 90-day bearer credential only after approval. The exchange is transactional and single-use.
 
+- `GET /v1/credential` — validates a client Bearer credential, rejects unknown, expired, or revoked credentials, and updates `last_used_at`. Returns client metadata, scope, permissions, and expiry only; never returns the credential itself.
+- `GET /v1/credentials` — requires the owning Supabase user session and lists that user's credential metadata without hashes or raw tokens.
+- `POST /v1/credentials/revoke` — requires the owning Supabase user session and accepts `credentialId`; revokes only an active credential owned by that user.
+
 The raw pairing code and bearer credential are returned only to the caller at issuance time; only SHA-256 hashes are persisted. The exchange route is intentionally unauthenticated because it is the client hand-off step, so production deployment still requires edge rate limits, abuse monitoring, and careful handling of the one-time code. The current API is a backend foundation, not yet the final zero-copy browser/OAuth onboarding flow. Do not expose these endpoints publicly until those controls and the PMM Web approval experience are complete.
 
 ## PMM Web configuration foundation
