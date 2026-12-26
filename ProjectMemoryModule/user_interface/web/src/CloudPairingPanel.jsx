@@ -23,11 +23,17 @@ export default function CloudPairingPanel({ projects = [], memories = [] }) {
       .then((result) => {
         if (!active) return;
         const items = Array.isArray(result.pairings) ? result.pairings : [];
-        setPairingHistory(items.map((item) => ({
-          ...item,
-          createdAt: Number(item.createdAt) * 1000,
-          approved: ["approved", "consumed"].includes(item.status)
-        })));
+        const now = Math.floor(Date.now() / 1000);
+        setPairingHistory(items.map((item) => {
+          const expired = item.status !== "consumed" && Number(item.expiresAt) <= now;
+          const effectiveStatus = expired ? "expired" : item.status;
+          return {
+            ...item,
+            createdAt: Number(item.createdAt) * 1000,
+            effectiveStatus,
+            approved: ["approved", "consumed"].includes(effectiveStatus)
+          };
+        }));
       })
       .catch((loadError) => { if (active) setError(loadError.message || "Could not load pairing history."); });
     return () => { active = false; };
@@ -80,7 +86,7 @@ export default function CloudPairingPanel({ projects = [], memories = [] }) {
           permissions: allowedPermissions
         })
       });
-      const createdPairing = { ...result, clientName: clientName.trim(), clientType, approved: false, status: "pending", createdAt: Date.now() };
+      const createdPairing = { ...result, clientName: clientName.trim(), clientType, approved: false, status: "pending", effectiveStatus: "pending", createdAt: Date.now() };
       setPairing(createdPairing);
       setPairingHistory((current) => [createdPairing, ...current.filter((item) => item.id !== createdPairing.id)]);
       setMessage("Pairing request created. Approve it before handing the exchange details to the client.");
@@ -102,7 +108,7 @@ export default function CloudPairingPanel({ projects = [], memories = [] }) {
         body: JSON.stringify({ id: pairing.id, pairingCode: pairing.pairingCode })
       });
       setPairing((current) => ({ ...current, approved: true }));
-      setPairingHistory((current) => current.map((item) => item.id === pairing.id ? { ...item, approved: true, status: "approved" } : item));
+      setPairingHistory((current) => current.map((item) => item.id === pairing.id ? { ...item, approved: true, status: "approved", effectiveStatus: "approved" } : item));
       setMessage("Pairing approved. The client can now exchange this one-time code for its credential.");
     } catch (requestError) {
       setError(requestError.message || "Could not approve pairing.");
@@ -218,7 +224,7 @@ export default function CloudPairingPanel({ projects = [], memories = [] }) {
         <div className="cloud-pairing-history">
           <div className="connection-section-heading">
             <h3>Recent pairings</h3>
-            <p>Pairing requests created during this page session. Closing details will not remove them from this list.</p>
+            <p>Pairing history for this account. Pairing codes are never stored or recoverable after closing details.</p>
           </div>
           <div className="credential-list">
             {pairingHistory.map((item) => (
@@ -227,7 +233,7 @@ export default function CloudPairingPanel({ projects = [], memories = [] }) {
                   <div className="credential-card-title">
                     <strong>{item.clientName}</strong>
                     <span className={"credential-status " + (item.approved ? "credential-status-active" : "credential-status-pending")}>
-                      {item.status === "consumed" ? "Connected" : item.status === "expired" ? "Expired" : item.approved ? "Approved" : "Pending"}
+                      {item.effectiveStatus === "consumed" ? "Credential issued" : item.effectiveStatus === "expired" ? "Expired" : item.effectiveStatus === "approved" ? "Approved" : "Pending"}
                     </span>
                   </div>
                   <span className="credential-card-type">{String(item.clientType || "unknown").toUpperCase()} client</span>
