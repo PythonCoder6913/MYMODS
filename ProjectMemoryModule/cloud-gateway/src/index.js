@@ -142,20 +142,20 @@ async function authenticateCredential(request, env) {
 	const now = Math.floor(Date.now() / 1000);
 	try {
 		const credentialHash = await sha256(token);
-		const credential = await env.DB.prepare(\`
+		const credential = await env.DB.prepare(`
 			SELECT id, user_id, client_name, client_type, scope_json, permissions_json, expires_at
 			FROM connection_credentials
 			WHERE credential_hash = ? AND status = 'active' AND expires_at > ?
 			LIMIT 1
-		\`).bind(credentialHash, now).first();
+		`).bind(credentialHash, now).first();
 
 		if (!credential) return { ok: false, response: credentialUnauthorized() };
 
-		const touched = await env.DB.prepare(\`
+		const touched = await env.DB.prepare(`
 			UPDATE connection_credentials
 			SET last_used_at = ?
 			WHERE id = ? AND status = 'active' AND expires_at > ?
-		\`).bind(now, credential.id, now).run();
+		`).bind(now, credential.id, now).run();
 
 		if (!touched.meta?.changes) return { ok: false, response: credentialUnauthorized() };
 
@@ -178,14 +178,14 @@ async function authenticateCredential(request, env) {
 
 async function listCredentials(env, user) {
 	try {
-		const result = await env.DB.prepare(\`
+		const result = await env.DB.prepare(`
 			SELECT id, client_name, client_type, scope_json, permissions_json,
 				status, expires_at, created_at, last_used_at, revoked_at
 			FROM connection_credentials
 			WHERE user_id = ?
 			ORDER BY created_at DESC
 			LIMIT 100
-		\`).bind(user.id).all();
+		`).bind(user.id).all();
 
 		return json(200, {
 			credentials: (result.results || []).map(item => ({
@@ -214,11 +214,11 @@ async function revokeCredential(request, env, user) {
 
 	const now = Math.floor(Date.now() / 1000);
 	try {
-		const result = await env.DB.prepare(\`
+		const result = await env.DB.prepare(`
 			UPDATE connection_credentials
 			SET status = 'revoked', revoked_at = ?
 			WHERE id = ? AND user_id = ? AND status = 'active'
-		\`).bind(now, credentialId, user.id).run();
+		`).bind(now, credentialId, user.id).run();
 
 		if (!result.meta?.changes) return json(404, { error: "credential_not_available" });
 		return json(200, { id: credentialId, status: "revoked" });
