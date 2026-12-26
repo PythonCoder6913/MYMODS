@@ -873,3 +873,43 @@
 	margin-top: 2px;
 	color: var(--muted);
 }
+
+
+.history-section-tabs {
+	display: flex;
+	gap: 8px;
+	margin: 18px 0;
+	padding-bottom: 12px;
+	border-bottom: 1px solid var(--border);
+}
+
+.history-section-tabs button {
+	padding: 8px 14px;
+	border: 1px solid var(--border);
+	border-radius: 9px;
+	background: var(--surface);
+	color: var(--muted);
+	font: inherit;
+	font-size: 13px;
+	cursor: pointer;
+}
+
+.history-section-tabs button.selected {
+	border-color: var(--accent);
+	background: var(--surface-hover);
+	color: var(--text);
+}
+
+.connection-history-entry {
+	cursor: default;
+}
+
+.connection-history-entry .history-entry-meta {
+	flex-wrap: wrap;
+	row-gap: 6px;
+}
+
+.connection-history-entry .history-entry-meta strong {
+	color: var(--text);
+	font-weight: 600;
+}
