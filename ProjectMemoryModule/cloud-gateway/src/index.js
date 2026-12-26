@@ -359,8 +359,8 @@ async function handleRequest(request, env) {
 				name: "PMM Cloud Gateway",
 				status: "pairing-foundation",
 				ready: false,
-				capabilities: ["supabase-jwt-verification", "pairing-session-creation", "pairing-approval", "single-use-credential-exchange"],
-				reason: "Credential authentication, revocation, MCP routing, and data-source integration are not implemented yet."
+				capabilities: ["supabase-jwt-verification", "pairing-session-creation", "pairing-approval", "single-use-credential-exchange", "credential-validation", "credential-listing", "credential-revocation"],
+				reason: "MCP routing and data-source integration are not implemented yet."
 			});
 		}
 
