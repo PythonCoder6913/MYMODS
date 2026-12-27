@@ -588,15 +588,24 @@ async function uploadWorkspaceSnapshot(request, env, user) {
 	if (byteSize > MAX_SNAPSHOT_BYTES) return json(413, { error: "workspace_snapshot_too_large" });
 	const now = Math.floor(Date.now() / 1000);
 	try {
-		await env.DB.prepare(`
+		const stored = await env.DB.prepare(`
 			INSERT INTO workspace_snapshots (user_id, payload_json, version, byte_size, updated_at)
-			VALUES (?, ?, 1, ?, ?)
+			SELECT ?, ?, 1, ?, ?
+			WHERE EXISTS (
+				SELECT 1 FROM workspace_sync_preferences
+				WHERE user_id = ? AND enabled = 1 AND scope_json = ?
+			)
 			ON CONFLICT(user_id) DO UPDATE SET
 				payload_json = excluded.payload_json,
 				version = workspace_snapshots.version + 1,
 				byte_size = excluded.byte_size,
 				updated_at = excluded.updated_at
-		`).bind(user.id, payload, byteSize, now).run();
+		`).bind(
+			user.id, payload, byteSize, now, user.id, JSON.stringify(consent.scope)
+		).run();
+		if (!stored.meta?.changes) {
+			return json(409, { error: "cloud_sync_preferences_changed" });
+		}
 		return json(200, {
 			stored: true,
 			version: (await loadWorkspaceSnapshot(env, user.id))?.version || 1,
