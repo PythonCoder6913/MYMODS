@@ -677,15 +677,25 @@ function searchWorkspaceMemories(workspace, query, limit = 5) {
 }
 
 async function executeMemoryTool(env, credential, name, args = {}) {
+	if (!args || typeof args !== "object" || Array.isArray(args)) {
+		return { isError: true, content: [{ type: "text", text: "Tool arguments must be an object." }] };
+	}
+	if (name === "search_memories" && !validString(args.query, 500)) {
+		return { isError: true, content: [{ type: "text", text: "A non-empty query of at most 500 characters is required." }] };
+	}
+	if (name === "get_memory" && !validString(args.id, 120)) {
+		return { isError: true, content: [{ type: "text", text: "A valid Memory ID is required." }] };
+	}
 	const access = await getCredentialWorkspace(env, credential);
 	if (!access.ok) return { isError: true, content: [{ type: "text", text: "Workspace data is unavailable. Check that Cloud Sync is enabled and a snapshot has been uploaded." }] };
 	if (name === "search_memories") {
-		const results = searchWorkspaceMemories(access.workspace, args.query, args.limit ?? 5);
+		const requestedLimit = args.limit ?? 5;
+		const limit = Number.isInteger(requestedLimit) ? Math.max(1, Math.min(20, requestedLimit)) : 5;
+		const results = searchWorkspaceMemories(access.workspace, args.query, limit);
 		return { content: [{ type: "text", text: JSON.stringify({ results, snapshotVersion: access.version }) }] };
 	}
 	if (name === "get_memory") {
-		const id = String(args.id || "");
-		const memory = access.workspace.memories.find(item => item.id === id);
+		const memory = access.workspace.memories.find(item => item.id === args.id);
 		if (!memory) return { isError: true, content: [{ type: "text", text: "Memory not found or outside this connection's access scope." }] };
 		return { content: [{ type: "text", text: JSON.stringify({ memory, snapshotVersion: access.version }) }] };
 	}
