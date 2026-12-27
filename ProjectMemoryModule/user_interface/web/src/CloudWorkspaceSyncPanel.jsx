@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Cloud, RefreshCw, ShieldCheck, CloudOff } from "lucide-react";
 import { cloudFetch } from "./cloud/supabaseClient";
 import { projectRepository } from "./storage/projectRepository";
@@ -16,6 +16,7 @@ export default function CloudWorkspaceSyncPanel({ projects = [], memories = [] }
 	const [error, setError] = useState("");
 	const [message, setMessage] = useState("");
 	const [snapshot, setSnapshot] = useState(null);
+	const syncInFlight = useRef(false);
 
 	const scope = useMemo(() => ({
 		version: 1,
@@ -150,6 +151,36 @@ export default function CloudWorkspaceSyncPanel({ projects = [], memories = [] }
 			setBusy(false);
 		}
 	}
+
+	useEffect(() => {
+		if (!enabled) return undefined;
+		let timer = null;
+		let disposed = false;
+		const scheduleSync = () => {
+			if (timer) clearTimeout(timer);
+			timer = setTimeout(async () => {
+				if (disposed || syncInFlight.current) return;
+				syncInFlight.current = true;
+				setBusy(true);
+				try {
+					await uploadSnapshot();
+					setError("");
+					setMessage("Workspace changes synchronized automatically.");
+				} catch (syncError) {
+					setError(syncError.message || "Automatic Cloud Sync failed.");
+				} finally {
+					syncInFlight.current = false;
+					setBusy(false);
+				}
+			}, 1200);
+		};
+		window.addEventListener("pmm:workspace-changed", scheduleSync);
+		return () => {
+			disposed = true;
+			if (timer) clearTimeout(timer);
+			window.removeEventListener("pmm:workspace-changed", scheduleSync);
+		};
+	}, [enabled, scope]);
 
 	return (
 		<section className="connection-bridge-panel cloud-workspace-sync-panel">
