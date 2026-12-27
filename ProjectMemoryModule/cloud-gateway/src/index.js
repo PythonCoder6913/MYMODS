@@ -381,16 +381,19 @@ function normalizeSyncScope(value) {
 	if (!value || typeof value !== "object" || Array.isArray(value)) return null;
 	if (value.version !== 1 || !["all", "selected"].includes(value.mode)) return null;
 	const projects = value.projects ?? [];
+	const folders = value.folders ?? [];
 	const memories = value.memories ?? [];
-	if (!Array.isArray(projects) || !Array.isArray(memories) ||
-		projects.length > 50 || memories.length > 100 ||
+	if (!Array.isArray(projects) || !Array.isArray(folders) || !Array.isArray(memories) ||
+		projects.length > 50 || folders.length > 200 || memories.length > 100 ||
 		projects.some(id => !validString(id, 120)) ||
+		folders.some(id => !validString(id, 120)) ||
 		memories.some(id => !validString(id, 120)) ||
 		new Set(projects).size !== projects.length ||
+		new Set(folders).size !== folders.length ||
 		new Set(memories).size !== memories.length) return null;
-	if (value.mode === "selected" && projects.length === 0 && memories.length === 0) return null;
-	if (value.mode === "all" && (projects.length || memories.length)) return null;
-	return { version: 1, mode: value.mode, projects, memories };
+	if (value.mode === "selected" && projects.length === 0 && folders.length === 0 && memories.length === 0) return null;
+	if (value.mode === "all" && (projects.length || folders.length || memories.length)) return null;
+	return { version: 1, mode: value.mode, projects, folders, memories };
 }
 
 async function requireEnabledSync(env, user) {
@@ -524,13 +527,21 @@ function filterWorkspaceByScopes(workspace, syncScope, credentialScope) {
 	const memories = Array.isArray(workspace.memories) ? workspace.memories : [];
 	const syncAllowsMemory = memory => syncScope.mode === "all" ||
 		syncScope.projects.includes(memory.projectId) ||
+		syncScope.folders.includes(memory.folderId) ||
 		syncScope.memories.includes(memory.id);
 	const allowedMemories = memories.filter(memory =>
 		syncAllowsMemory(memory) && credentialAllowsMemory(credentialScope, memory)
 	);
+	const allowedFolders = folders.filter(folder =>
+		syncScope.mode === "all" ||
+		syncScope.projects.includes(folder.projectId) ||
+		syncScope.folders.includes(folder.id) ||
+		allowedMemories.some(memory => memory.folderId === folder.id)
+	);
 	const allowedProjectIds = new Set(projects
 		.filter(project =>
 			(syncScope.mode === "all" || syncScope.projects.includes(project.id) ||
+				allowedFolders.some(folder => folder.projectId === project.id) ||
 				allowedMemories.some(memory => memory.projectId === project.id)) &&
 			(credentialAllowsProject(credentialScope, project.id) ||
 				allowedMemories.some(memory => memory.projectId === project.id))
@@ -538,9 +549,7 @@ function filterWorkspaceByScopes(workspace, syncScope, credentialScope) {
 		.map(project => project.id));
 	return {
 		projects: projects.filter(project => allowedProjectIds.has(project.id)),
-		folders: folders.filter(folder => allowedProjectIds.has(folder.projectId) &&
-		(syncScope.mode === "all" || syncScope.projects.includes(folder.projectId) ||
-			allowedMemories.some(memory => memory.folderId === folder.id))),
+		folders: allowedFolders.filter(folder => allowedProjectIds.has(folder.projectId)),
 		memories: allowedMemories.filter(memory => allowedProjectIds.has(memory.projectId))
 	};
 }
