@@ -27,6 +27,8 @@ export default function CloudPairingPanel({ projects = [], memories = [] }) {
   const [permissions, setPermissions] = useState({ read: true, change: false });
   const [pairing, setPairing] = useState(null);
   const [issuedCredential, setIssuedCredential] = useState(null);
+  const [connectionTest, setConnectionTest] = useState(null);
+  const [testingConnection, setTestingConnection] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -120,11 +122,44 @@ export default function CloudPairingPanel({ projects = [], memories = [] }) {
       });
       if (!result.credential) throw new Error("The gateway did not return a client credential.");
       setIssuedCredential(result);
-      setMessage("Credential issued. Copy the setup details now. The raw credential cannot be retrieved again after this panel is closed.");
+      setConnectionTest(null);
+      setMessage("Credential issued. Verify it against the gateway, then copy the setup details. The raw credential cannot be retrieved again after this panel is closed.");
     } catch (requestError) {
       setError(requestError.message || "Could not issue the client credential.");
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function verifyConnection() {
+    if (!issuedCredential?.credential || testingConnection) return;
+    setTestingConnection(true);
+    setConnectionTest(null);
+    setError("");
+    try {
+      const response = await fetch(cloudConfig.gatewayUrl + "/v1/credential", {
+        method: "GET",
+        headers: { Authorization: "Bearer " + issuedCredential.credential },
+        credentials: "omit",
+        redirect: "error"
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || !result.authenticated) {
+        throw new Error(result.error || "The gateway rejected this credential (HTTP " + response.status + ").");
+      }
+      setConnectionTest({
+        ok: true,
+        clientName: result.client?.name || pairing?.clientName || "Client",
+        clientType: result.client?.type || pairing?.clientType || "unknown",
+        permissions: result.permissions || [],
+        scope: result.scope || []
+      });
+      setMessage("Connection verified. The credential is active and accepted by PMM Cloud Gateway.");
+    } catch (testError) {
+      setConnectionTest({ ok: false });
+      setError(testError.message || "Could not verify the connection.");
+    } finally {
+      setTestingConnection(false);
     }
   }
 
@@ -175,6 +210,7 @@ export default function CloudPairingPanel({ projects = [], memories = [] }) {
   function resetPairing() {
     setPairing(null);
     setIssuedCredential(null);
+    setConnectionTest(null);
     setMessage("");
     setError("");
   }
@@ -242,7 +278,7 @@ export default function CloudPairingPanel({ projects = [], memories = [] }) {
           <strong>Permissions</strong>
           <div className="connection-permissions">
             <label><input type="checkbox" checked={permissions.read} onChange={(event) => setPermissions((current) => ({ ...current, read: event.target.checked }))} /><span><strong>Read</strong><small>Allow permitted data to be read.</small></span></label>
-            <label><input type="checkbox" checked={permissions.change} onChange={(event) => setPermissions((current) => ({ ...current, change: event.target.checked }))} /><span><strong>Change</strong><small>Request permission to modify permitted data.</small></span></label>
+            <label className="connection-permission-unavailable"><input type="checkbox" checked={false} disabled /><span><strong>Change</strong><small>Write operations are not available yet. Connections are currently read-only.</small></span></label>
           </div>
         </div>
 
@@ -269,6 +305,15 @@ export default function CloudPairingPanel({ projects = [], memories = [] }) {
               <strong>Client credential issued</strong>
               <small>Bearer credential. It is shown only in this active panel.</small>
               <code>{issuedCredential.credential}</code>
+              <button className="secondary-button" type="button" onClick={verifyConnection} disabled={testingConnection}>
+                <ShieldCheck size={15} /> {testingConnection ? "Testing connection..." : "Test connection"}
+              </button>
+              {connectionTest?.ok && (
+                <p className="connection-note" role="status">
+                  <CheckCircle2 size={15} /> Gateway verified: {connectionTest.clientName} · {String(connectionTest.clientType).toUpperCase()} · {(connectionTest.permissions || []).join(", ") || "No permissions"}.
+                </p>
+              )}
+              {connectionTest && !connectionTest.ok && <p className="connection-form-error" role="alert">Connection verification failed. Check the credential and try again.</p>}
               <button className="primary-button" type="button" onClick={copyIssuedSetup}><Copy size={15} /> Copy connection setup</button>
               <p className="connection-note">{pairing.clientType === "rest" ? "REST setup includes the OpenAPI document and authorized API routes." : pairing.clientType === "sdk" ? "SDK setup provides the gateway base URL, Bearer token and OpenAPI document for an adapter." : "MCP setup uses the remote Streamable HTTP endpoint and Bearer authentication."} Closing this panel clears the credential from the screen. If you lose it, revoke it and create a new pairing.</p>
             </div>
@@ -285,7 +330,7 @@ export default function CloudPairingPanel({ projects = [], memories = [] }) {
 
       {error && <p className="connection-form-error" role="alert">{error}</p>}
       {message && <p className="connection-note" role="status">{message}</p>}
-      <p className="connection-note"><ShieldCheck size={15} /> Pairing metadata is stored in Cloudflare D1. The pairing code is shown only in this browser response; PMM stores its hash in D1. Raw credentials are not saved to Local Storage or D1. If issued here, a credential remains in page memory only until the pairing panel is closed.</p>
+      <p className="connection-note"><ShieldCheck size={15} /> Connections currently provide read-only Memory access. The Change permission will become available when scoped write operations are implemented. Pairing metadata is stored in Cloudflare D1. The pairing code is shown only in this browser response; PMM stores its hash in D1. Raw credentials are not saved to Local Storage or D1. If issued here, a credential remains in page memory only until the pairing panel is closed.</p>
     </section>
   );
 }
