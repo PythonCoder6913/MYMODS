@@ -258,6 +258,7 @@ async function createPairing(request, env, user) {
 		body.scope.some(item => !validString(item, 120) ||
 			!(item === "workspace:*" || /^(project|folder|memory):[^:]{1,120}$/.test(item))) ||
 		new Set(body.scope).size !== body.scope.length ||
+		new Set(body.scope.map(item => item.split(":")[0])).size !== 1 ||
 		(body.scope.includes("workspace:*") && body.scope.length !== 1)) {
 		return json(400, { error: "invalid_scope" });
 	}
