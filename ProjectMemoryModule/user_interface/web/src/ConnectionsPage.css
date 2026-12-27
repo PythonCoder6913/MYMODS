@@ -124,3 +124,10 @@
 .credential-confirm-actions .secondary-button{background:var(--bg);color:var(--text)}
 .credential-confirm-yes{border-color:var(--danger);background:var(--danger);color:#fff}
 .credential-confirm-actions button:disabled{opacity:.55;cursor:not-allowed}
+
+
+.cloud-pairing-issued{display:flex;flex-direction:column;align-items:flex-start;gap:8px;padding:12px;border:1px solid var(--border);border-radius:9px;background:var(--bg)}
+.cloud-pairing-issued>strong{color:var(--text);font-size:12px}
+.cloud-pairing-issued>small{color:var(--muted);font-size:10px}
+.cloud-pairing-issued>code{display:block;box-sizing:border-box;width:100%;padding:10px;border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--text);font-size:11px;overflow-wrap:anywhere;user-select:all}
+.cloud-pairing-issued>.primary-button{display:inline-flex;align-items:center;gap:7px}
