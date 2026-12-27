@@ -116,7 +116,7 @@ export default function CloudPairingPanel({ projects = [], memories = [] }) {
     <section className="connection-bridge-panel cloud-pairing-panel">
       <div className="connection-section-heading">
         <h2><KeyRound size={17} /> PMM Cloud Pairing</h2>
-        <p>Create and approve a client pairing through the Cloud Gateway. This does not upload workspace data or activate MCP routing yet.</p>
+        <p>Create and approve a client pairing through the Cloud Gateway. The client exchanges the one-time code for its own credential. Enable PMM Cloud Data Sync above to make authorized workspace data available.</p>
       </div>
 
       <form className="cloud-pairing-form" onSubmit={createPairing}>
