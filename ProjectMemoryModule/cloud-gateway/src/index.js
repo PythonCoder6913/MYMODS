@@ -376,7 +376,7 @@ const SYNC_DEVICE_TYPES = new Set(["web", "desktop", "mobile"]);
 
 function normalizeSyncScope(value) {
 	if (Array.isArray(value)) {
-		return { version: 1, mode: "selected", projects: value, memories: [] };
+		return { version: 1, mode: "selected", projects: value, folders: [], memories: [] };
 	}
 	if (!value || typeof value !== "object" || Array.isArray(value)) return null;
 	if (value.version !== 1 || !["all", "selected"].includes(value.mode)) return null;
