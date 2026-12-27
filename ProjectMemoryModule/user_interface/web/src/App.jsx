@@ -28,6 +28,7 @@ import {
 } from "lucide-react";
 import "./App.css";
 import { projectRepository } from "./storage/projectRepository";
+import CloudAutoSyncService from "./CloudAutoSyncService";
 import { getLocalStorageOverview } from "./storage/storageProvider";
 import {
 	initializeGlobalHistory,
@@ -231,6 +232,7 @@ function App() {
 
 	return (
 		<div className={`app-shell ${isSettings ? "settings-mode" : ""}`}>
+			<CloudAutoSyncService />
 			<aside className="sidebar">
 				<div className="brand">
 					<div className="brand-icon">P</div>
