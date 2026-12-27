@@ -527,7 +527,6 @@ function filterWorkspaceByScopes(workspace, syncScope, credentialScope) {
 	const memories = Array.isArray(workspace.memories) ? workspace.memories : [];
 	const syncAllowsMemory = memory => syncScope.mode === "all" ||
 		syncScope.projects.includes(memory.projectId) ||
-		syncScope.folders.includes(memory.folderId) ||
 		syncScope.memories.includes(memory.id);
 	const allowedMemories = memories.filter(memory =>
 		syncAllowsMemory(memory) && credentialAllowsMemory(credentialScope, memory)
@@ -535,8 +534,7 @@ function filterWorkspaceByScopes(workspace, syncScope, credentialScope) {
 	const allowedFolders = folders.filter(folder =>
 		syncScope.mode === "all" ||
 		syncScope.projects.includes(folder.projectId) ||
-		syncScope.folders.includes(folder.id) ||
-		allowedMemories.some(memory => memory.folderId === folder.id)
+		syncScope.folders.includes(folder.id)
 	);
 	const allowedProjectIds = new Set(projects
 		.filter(project =>
@@ -544,6 +542,7 @@ function filterWorkspaceByScopes(workspace, syncScope, credentialScope) {
 				allowedFolders.some(folder => folder.projectId === project.id) ||
 				allowedMemories.some(memory => memory.projectId === project.id)) &&
 			(credentialAllowsProject(credentialScope, project.id) ||
+				allowedFolders.some(folder => folder.projectId === project.id) ||
 				allowedMemories.some(memory => memory.projectId === project.id))
 		)
 		.map(project => project.id));
