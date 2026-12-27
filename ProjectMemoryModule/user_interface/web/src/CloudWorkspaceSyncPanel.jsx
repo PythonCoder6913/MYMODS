@@ -31,6 +31,7 @@ export default function CloudWorkspaceSyncPanel({ projects = [], memories = [] }
 				if (!active) return;
 				const preferences = result.preferences || {};
 				setEnabled(Boolean(preferences.enabled));
+				window.dispatchEvent(new Event("pmm:cloud-sync-preferences-changed"));
 				if (preferences.scope?.version === 1) {
 					setMode(preferences.scope.mode || "all");
 					setProjectIds(preferences.scope.projects || []);
