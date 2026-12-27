@@ -204,7 +204,7 @@ export default function CloudWorkspaceSyncPanel({ projects = [], memories = [] }
 			{snapshot && <p className="connection-note">Snapshot v{snapshot.version} · {snapshot.counts?.projects || 0} Projects · {snapshot.counts?.memories || 0} Memories</p>}
 			{error && <p className="connection-form-error" role="alert">{error}</p>}
 			{message && <p className="connection-note" role="status">{message}</p>}
-			<p className="connection-note"><ShieldCheck size={15} /> Disabling sync deletes the Cloud snapshot. Each AI credential has its own narrower scope. Cloud Sync currently mirrors one authoritative PMM browser workspace; multi-device merge is not implemented yet.</p>
+			<p className="connection-note"><ShieldCheck size={15} /> Selecting a Project includes its Folders and Memories; selecting a Folder includes that Folder and its Memories. Disabling sync deletes the Cloud snapshot. Each AI credential has its own narrower scope. Cloud Sync currently mirrors one authoritative PMM browser workspace; multi-device merge is not implemented yet.</p>
 		</section>
 	);
 }
