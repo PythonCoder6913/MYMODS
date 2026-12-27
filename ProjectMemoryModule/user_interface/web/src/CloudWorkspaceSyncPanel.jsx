@@ -185,11 +185,13 @@ export default function CloudWorkspaceSyncPanel({ projects = [], memories = [] }
 				)}
 			</div>
 			{enabled ? (
-				<div className="connection-editor-actions">
-					<span className="connection-note"><ShieldCheck size={15} /> Cloud Sync is enabled.</span>
-					<button type="button" className="secondary-button" onClick={syncNow} disabled={busy}><RefreshCw size={15} /> {busy ? "Syncing..." : "Sync now"}</button>
-					<button type="button" className="secondary-button" onClick={disableSync} disabled={busy}><CloudOff size={15} /> Disable and delete Cloud copy</button>
-				</div>
+				<>
+					<div className="connection-editor-actions">
+						<button type="button" className="secondary-button" onClick={syncNow} disabled={busy}><RefreshCw size={15} /> {busy ? "Syncing..." : "Sync now"}</button>
+						<button type="button" className="secondary-button" onClick={disableSync} disabled={busy}><CloudOff size={15} /> Disable and delete Cloud copy</button>
+					</div>
+					<p className="connection-note cloud-sync-enabled-status"><ShieldCheck size={15} /> Cloud Sync is enabled.</p>
+				</>
 			) : (
 				<>
 					<label className="connection-note">
