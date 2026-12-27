@@ -11,6 +11,7 @@ export default function CloudPairingPanel({ projects = [], memories = [] }) {
   const [selectedMemories, setSelectedMemories] = useState([]);
   const [permissions, setPermissions] = useState({ read: true, change: false });
   const [pairing, setPairing] = useState(null);
+  const [issuedCredential, setIssuedCredential] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -91,6 +92,49 @@ export default function CloudPairingPanel({ projects = [], memories = [] }) {
     }
   }
 
+  async function issueCredentialHere() {
+    if (!pairing?.approved || issuedCredential) return;
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      const result = await cloudFetch("/v1/pairings/exchange", {
+        method: "POST",
+        body: JSON.stringify({ id: pairing.id, pairingCode: pairing.pairingCode })
+      });
+      if (!result.credential) throw new Error("The gateway did not return a client credential.");
+      setIssuedCredential(result);
+      setMessage("Credential issued. Copy the setup details now. The raw credential cannot be retrieved again after this panel is closed.");
+    } catch (requestError) {
+      setError(requestError.message || "Could not issue the client credential.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function copyIssuedSetup() {
+    if (!issuedCredential?.credential) return;
+    const setup = pairing.clientType === "rest"
+      ? {
+          baseUrl: cloudConfig.gatewayUrl,
+          openapiUrl: cloudConfig.gatewayUrl + "/openapi.json",
+          search: { method: "POST", path: "/v1/memories/search" },
+          getMemory: { method: "GET", path: "/v1/memories/{id}" },
+          headers: { Authorization: "Bearer " + issuedCredential.credential }
+        }
+      : {
+          transport: "streamable-http",
+          endpoint: cloudConfig.gatewayUrl + "/mcp",
+          headers: { Authorization: "Bearer " + issuedCredential.credential }
+        };
+    try {
+      await navigator.clipboard.writeText(JSON.stringify(setup, null, 2));
+      setMessage("Connection details copied. Paste them only into the intended client's secure connection settings.");
+    } catch {
+      setError("Clipboard access was blocked. Copy the setup details shown below manually.");
+    }
+  }
+
   async function copyExchangeDetails() {
     if (!pairing?.approved) return;
     const details = {
@@ -108,6 +152,7 @@ export default function CloudPairingPanel({ projects = [], memories = [] }) {
 
   function resetPairing() {
     setPairing(null);
+    setIssuedCredential(null);
     setMessage("");
     setError("");
   }
@@ -186,8 +231,19 @@ export default function CloudPairingPanel({ projects = [], memories = [] }) {
           </div>
           {!pairing.approved ? (
             <button className="primary-button" type="button" onClick={approvePairing} disabled={busy}><ShieldCheck size={15} /> {busy ? "Approving..." : "Approve this client"}</button>
+          ) : issuedCredential ? (
+            <div className="cloud-pairing-issued">
+              <strong>Client credential issued</strong>
+              <small>Bearer credential. It is shown only in this active panel.</small>
+              <code>{issuedCredential.credential}</code>
+              <button className="primary-button" type="button" onClick={copyIssuedSetup}><Copy size={15} /> Copy connection setup</button>
+              <p className="connection-note">{pairing.clientType === "rest" ? "REST setup includes the OpenAPI document and authorized API routes." : "MCP setup uses the remote Streamable HTTP endpoint and Bearer authentication."} Closing this panel clears the credential from the screen. If you lose it, revoke it and create a new pairing.</p>
+            </div>
           ) : (
-            <button className="secondary-button" type="button" onClick={copyExchangeDetails}><Copy size={15} /> Copy client exchange details</button>
+            <>
+              <button className="primary-button" type="button" onClick={issueCredentialHere} disabled={busy}><KeyRound size={15} /> {busy ? "Issuing..." : "Issue credential & prepare setup"}</button>
+              <button className="secondary-button" type="button" onClick={copyExchangeDetails}><Copy size={15} /> Let the client exchange the code instead</button>
+            </>
           )}
           <button className="secondary-button" type="button" onClick={resetPairing}>Close pairing details</button>
           <p className="connection-note">The client must POST the copied ID and code to the exchange endpoint. The returned Bearer credential is shown only once. Never paste it into public chats or commit it to source control.</p>
@@ -196,7 +252,7 @@ export default function CloudPairingPanel({ projects = [], memories = [] }) {
 
       {error && <p className="connection-form-error" role="alert">{error}</p>}
       {message && <p className="connection-note" role="status">{message}</p>}
-      <p className="connection-note"><ShieldCheck size={15} /> Pairing metadata is stored in Cloudflare D1. The pairing code is shown only in this browser response; PMM stores its hash in D1.</p>
+      <p className="connection-note"><ShieldCheck size={15} /> Pairing metadata is stored in Cloudflare D1. The pairing code is shown only in this browser response; PMM stores its hash in D1. Raw credentials are never stored in this browser or shown again after this panel is closed.</p>
     </section>
   );
 }
