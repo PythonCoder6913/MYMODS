@@ -32,7 +32,7 @@ The built-in client catalog is only setup guidance. It is not an allowlist of su
 
 - Cloud Sync is **off by default**. No workspace data is uploaded until the owner enables it and confirms the selected scope in PMM Web.
 - The first implementation stores one JSON snapshot per user in D1. It is bounded in size and is not yet an incremental event-based sync engine.
-- Automatic sync is triggered by PMM's Project / Memory repository write transactions while the app is running. If the browser is closed or offline, changes are uploaded after the app reconnects and a subsequent write triggers sync; use **Sync now** to force an update.
+- Automatic sync runs when PMM starts with Cloud Sync enabled and after Project / Memory repository writes, using a short debounce. If the browser is offline, use **Sync now** after reconnecting. This first snapshot design is a remote-AI replica, not a multi-device merge engine; use one authoritative PMM browser workspace per account until conflict-aware multi-device sync is implemented.
 - AI-side writes are not implemented. The `change` permission is stored for future write-capable tools but does not currently grant write operations.
 - Cloud snapshot data is stored in D1. Do not treat this as end-to-end encrypted storage.
 - A client must support MCP over HTTP with Bearer authentication, or use REST/OpenAPI through an adapter. An AI product that cannot call remote tools or HTTP APIs cannot connect directly.
