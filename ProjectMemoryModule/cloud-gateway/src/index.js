@@ -791,7 +791,7 @@ async function updateSyncPreferences(request, env, user) {
 		`).bind(
 			user.id,
 			enabled ? 1 : 0,
-			JSON.stringify(enabled ? normalizedScope : { version: 1, mode: "selected", projects: [], memories: [] }),
+			JSON.stringify(enabled ? normalizedScope : { version: 1, mode: "selected", projects: [], folders: [], memories: [] }),
 			enabled ? consentVersion.trim() : null,
 			enabled ? now : null,
 			now
