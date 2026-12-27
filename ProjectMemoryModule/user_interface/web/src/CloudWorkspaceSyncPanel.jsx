@@ -66,25 +66,10 @@ export default function CloudWorkspaceSyncPanel({ projects = [], memories = [] }
 		if (scope.mode === "all") {
 			return { projects: allProjects, folders: allFolders, memories: allMemories };
 		}
-		const selectedMemories = allMemories.filter(memory =>
-			scope.memories.includes(memory.id) ||
-			scope.projects.includes(memory.projectId) ||
-			scope.folders.includes(memory.folderId)
-		);
-		const selectedFolders = allFolders.filter(folder =>
-			scope.projects.includes(folder.projectId) ||
-			scope.folders.includes(folder.id) ||
-			selectedMemories.some(memory => memory.folderId === folder.id)
-		);
-		const selectedProjectIds = new Set([
-			...scope.projects,
-			...selectedFolders.map(folder => folder.projectId),
-			...selectedMemories.map(memory => memory.projectId)
-		]);
 		return {
-			projects: allProjects.filter(project => selectedProjectIds.has(project.id)),
-			folders: selectedFolders,
-			memories: selectedMemories
+			projects: allProjects.filter(project => scope.projects.includes(project.id)),
+			folders: allFolders.filter(folder => scope.folders.includes(folder.id)),
+			memories: allMemories.filter(memory => scope.memories.includes(memory.id))
 		};
 	}
 
@@ -198,7 +183,7 @@ export default function CloudWorkspaceSyncPanel({ projects = [], memories = [] }
 								{projects.map(project => (
 									<label key={project.id}>
 										<input type="checkbox" checked={projectIds.includes(project.id)} disabled={enabled} onChange={() => toggleId(project.id, projectIds, setProjectIds)} />
-										<span><strong>{project.name}</strong><small>Include this Project, its Folders and Memories</small></span>
+										<span><strong>{project.name}</strong><small>Project only</small></span>
 									</label>
 								))}
 							</div>
@@ -209,7 +194,7 @@ export default function CloudWorkspaceSyncPanel({ projects = [], memories = [] }
 								{allFolders.map(folder => (
 									<label key={folder.id}>
 										<input type="checkbox" checked={folderIds.includes(folder.id)} disabled={enabled} onChange={() => toggleId(folder.id, folderIds, setFolderIds)} />
-										<span><strong>{folder.name || "Untitled Folder"}</strong><small>{projects.find(project => project.id === folder.projectId)?.name || "Project"}</small></span>
+										<span><strong>{folder.name || "Untitled Folder"}</strong><small>Folder only</small></span>
 									</label>
 								))}
 							</div>
@@ -220,7 +205,7 @@ export default function CloudWorkspaceSyncPanel({ projects = [], memories = [] }
 								{memories.map(memory => (
 									<label key={memory.id}>
 										<input type="checkbox" checked={memoryIds.includes(memory.id)} disabled={enabled} onChange={() => toggleId(memory.id, memoryIds, setMemoryIds)} />
-										<span><strong>{memory.title || "Untitled Memory"}</strong><small>Individual Memory</small></span>
+										<span><strong>{memory.title || "Untitled Memory"}</strong><small>Memory only</small></span>
 									</label>
 								))}
 							</div>
@@ -240,7 +225,7 @@ export default function CloudWorkspaceSyncPanel({ projects = [], memories = [] }
 				<>
 					<label className="connection-note">
 						<input type="checkbox" checked={consentChecked} onChange={event => setConsentChecked(event.target.checked)} />
-						I agree to upload the selected Projects, Folders and Memories to PMM Cloud so authorized connections can read them.
+						I agree to upload only the individually selected Projects, Folders and Memories to PMM Cloud so authorized connections can read them.
 					</label>
 					<button type="button" className="primary-button" onClick={enableAndSync} disabled={busy}><Cloud size={15} /> {busy ? "Enabling and syncing..." : "Enable Cloud Sync"}</button>
 				</>
@@ -248,7 +233,7 @@ export default function CloudWorkspaceSyncPanel({ projects = [], memories = [] }
 			{snapshot && <p className="connection-note">Snapshot v{snapshot.version} · {snapshot.counts?.projects || 0} Projects · {snapshot.counts?.folders || 0} Folders · {snapshot.counts?.memories || 0} Memories</p>}
 			{error && <p className="connection-form-error" role="alert">{error}</p>}
 			{message && <p className="connection-note" role="status">{message}</p>}
-			<p className="connection-note"><ShieldCheck size={15} /> Selecting a Project includes its Folders and Memories; selecting a Folder includes that Folder and its Memories. Disabling sync deletes the Cloud snapshot. Each AI credential has its own narrower scope. Cloud Sync currently mirrors one authoritative PMM browser workspace; multi-device merge is not implemented yet.</p>
+			<p className="connection-note"><ShieldCheck size={15} /> Projects, Folders and Memories are independent selections. Selecting one never automatically selects items in another category. Disabling sync deletes the Cloud snapshot. Each AI credential has its own narrower scope. Cloud Sync currently mirrors one authoritative PMM browser workspace; multi-device merge is not implemented yet.</p>
 		</section>
 	);
 }
