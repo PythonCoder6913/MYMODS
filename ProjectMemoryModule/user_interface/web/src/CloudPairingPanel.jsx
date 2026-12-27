@@ -137,24 +137,65 @@ export default function CloudPairingPanel({ projects = [], memories = [] }) {
     setConnectionTest(null);
     setError("");
     try {
-      const response = await fetch(cloudConfig.gatewayUrl + "/v1/credential", {
-        method: "GET",
-        headers: { Authorization: "Bearer " + issuedCredential.credential },
-        credentials: "omit",
-        redirect: "error"
-      });
-      const result = await response.json().catch(() => ({}));
-      if (!response.ok || !result.authenticated) {
-        throw new Error(result.error || "The gateway rejected this credential (HTTP " + response.status + ").");
+      const headers = {
+        Authorization: "Bearer " + issuedCredential.credential,
+        "Content-Type": "application/json"
+      };
+      let verification;
+      if (pairing?.clientType === "mcp") {
+        const initializeResponse = await fetch(cloudConfig.gatewayUrl + "/mcp", {
+          method: "POST",
+          headers,
+          credentials: "omit",
+          redirect: "error",
+          body: JSON.stringify({
+            jsonrpc: "2.0",
+            id: 1,
+            method: "initialize",
+            params: {
+              protocolVersion: "2025-03-26",
+              capabilities: {},
+              clientInfo: { name: "PMM-Connection-Check", version: "1.0.0" }
+            }
+          })
+        });
+        const initialize = await initializeResponse.json().catch(() => ({}));
+        if (!initializeResponse.ok || initialize.error || !initialize.result?.serverInfo) {
+          throw new Error(initialize.error?.message || "The MCP initialize handshake failed.");
+        }
+        const toolsResponse = await fetch(cloudConfig.gatewayUrl + "/mcp", {
+          method: "POST",
+          headers,
+          credentials: "omit",
+          redirect: "error",
+          body: JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/list", params: {} })
+        });
+        const toolsPayload = await toolsResponse.json().catch(() => ({}));
+        if (!toolsResponse.ok || toolsPayload.error || !Array.isArray(toolsPayload.result?.tools)) {
+          throw new Error(toolsPayload.error?.message || "The MCP tools/list request failed.");
+        }
+        verification = {
+          mode: "MCP handshake",
+          detail: initialize.result.serverInfo.name + " · " + toolsPayload.result.tools.length + " tools available"
+        };
+      } else {
+        const response = await fetch(cloudConfig.gatewayUrl + "/v1/credential", {
+          method: "GET",
+          headers: { Authorization: headers.Authorization },
+          credentials: "omit",
+          redirect: "error"
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok || !result.authenticated) {
+          throw new Error(result.error || "The gateway rejected this credential (HTTP " + response.status + ").");
+        }
+        verification = {
+          mode: pairing?.clientType === "rest" ? "REST authentication" : "SDK authentication",
+          detail: result.client?.name || pairing?.clientName || "Client"
+        };
       }
-      setConnectionTest({
-        ok: true,
-        clientName: result.client?.name || pairing?.clientName || "Client",
-        clientType: result.client?.type || pairing?.clientType || "unknown",
-        permissions: result.permissions || [],
-        scope: result.scope || []
-      });
-      setMessage("Connection verified. The credential is active and accepted by PMM Cloud Gateway.");
+      setConnectionTest({ ok: true, ...verification });
+      setMessage("Connection verified. PMM Cloud Gateway accepted the credential and protocol check.");
     } catch (testError) {
       setConnectionTest({ ok: false });
       setError(testError.message || "Could not verify the connection.");
@@ -310,7 +351,7 @@ export default function CloudPairingPanel({ projects = [], memories = [] }) {
               </button>
               {connectionTest?.ok && (
                 <p className="connection-note" role="status">
-                  <CheckCircle2 size={15} /> Gateway verified: {connectionTest.clientName} · {String(connectionTest.clientType).toUpperCase()} · {(connectionTest.permissions || []).join(", ") || "No permissions"}.
+                  <CheckCircle2 size={15} /> {connectionTest.mode} verified: {connectionTest.detail}.
                 </p>
               )}
               {connectionTest && !connectionTest.ok && <p className="connection-form-error" role="alert">Connection verification failed. Check the credential and try again.</p>}
