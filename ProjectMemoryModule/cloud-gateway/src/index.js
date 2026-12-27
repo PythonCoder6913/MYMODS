@@ -538,7 +538,9 @@ function filterWorkspaceByScopes(workspace, syncScope, credentialScope) {
 		.map(project => project.id));
 	return {
 		projects: projects.filter(project => allowedProjectIds.has(project.id)),
-		folders: folders.filter(folder => allowedProjectIds.has(folder.projectId)),
+		folders: folders.filter(folder => allowedProjectIds.has(folder.projectId) &&
+		(syncScope.mode === "all" || syncScope.projects.includes(folder.projectId) ||
+			allowedMemories.some(memory => memory.folderId === folder.id))),
 		memories: allowedMemories.filter(memory => allowedProjectIds.has(memory.projectId))
 	};
 }
