@@ -526,14 +526,12 @@ function filterWorkspaceByScopes(workspace, syncScope, credentialScope) {
 	const folders = Array.isArray(workspace.folders) ? workspace.folders : [];
 	const memories = Array.isArray(workspace.memories) ? workspace.memories : [];
 	const syncAllowsMemory = memory => syncScope.mode === "all" ||
-		syncScope.projects.includes(memory.projectId) ||
 		syncScope.memories.includes(memory.id);
 	const allowedMemories = memories.filter(memory =>
 		syncAllowsMemory(memory) && credentialAllowsMemory(credentialScope, memory)
 	);
 	const allowedFolders = folders.filter(folder =>
 		syncScope.mode === "all" ||
-		syncScope.projects.includes(folder.projectId) ||
 		syncScope.folders.includes(folder.id)
 	);
 	const allowedProjectIds = new Set(projects
