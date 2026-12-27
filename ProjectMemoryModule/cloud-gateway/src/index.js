@@ -841,6 +841,60 @@ async function handleRequest(request, env) {
 			});
 		}
 
+		if (url.pathname === "/openapi.json" && request.method === "GET") {
+			return json(200, {
+				openapi: "3.1.0",
+				info: {
+					title: "PMM Cloud Gateway API",
+					version: "1.0.0",
+					description: "Read-only REST access to PMM Memories. Every request is restricted by owner consent and the client credential scope."
+				},
+				servers: [{ url: url.origin }],
+				security: [{ bearerAuth: [] }],
+				paths: {
+					"/v1/memories/search": {
+						post: {
+							operationId: "searchMemories",
+							summary: "Search authorized PMM Memories",
+							requestBody: {
+								required: true,
+								content: { "application/json": { schema: {
+									type: "object",
+									properties: {
+										query: { type: "string", maxLength: 500 },
+										limit: { type: "integer", minimum: 1, maximum: 20, default: 5 }
+									},
+									required: ["query"],
+									additionalProperties: false
+								} } }
+							},
+							responses: {
+								"200": { description: "Matching Memories within the authorized scope." },
+								"401": { description: "Invalid or revoked credential." },
+								"403": { description: "Read permission is not granted." }
+							}
+						}
+					},
+					"/v1/memories/{id}": {
+						get: {
+							operationId: "getMemory",
+							summary: "Retrieve one authorized PMM Memory",
+							parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
+							responses: {
+								"200": { description: "Memory content and snapshot version." },
+								"404": { description: "Memory does not exist or is outside the credential scope." }
+							}
+						}
+					}
+				},
+				components: {
+					securitySchemes: {
+						bearerAuth: { type: "http", scheme: "bearer", bearerFormat: "PMM connection credential" }
+					}
+				}
+			});
+		}
+
 		if (url.pathname === "/mcp") return handleMcp(request, env);
 
 		if (url.pathname === "/v1/session" && request.method === "GET") {
