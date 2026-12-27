@@ -1,85 +1,133 @@
 # PMM Cloud Gateway
 
-Production-facing integration gateway for PMM. This module is separate from `mcp-bridge/`, which remains the local/developer integration path.
+Cloud-hosted connection layer for PMM. It exposes the same read-only Memory capabilities through MCP and REST/OpenAPI so clients are not restricted to a built-in AI catalog.
 
-## Responsibilities
+## Architecture
 
-- Authenticate PMM users through the selected identity provider.
-- Create short-lived, single-use client pairing sessions.
-- Exchange an approved pairing session for a client-specific credential.
-- Store credential hashes, never reusable plaintext bearer credentials.
-- Enforce user, Project scope, and Read / Change permissions on every request.
-- Support per-client revocation and expiration.
-- Expose MCP and, later, REST transports through one authorization layer.
+- **MCP:** `POST /mcp`, with `tools/list` and `tools/call`.
+- **REST:** `POST /v1/memories/search` and `GET /v1/memories/{id}`.
+- **OpenAPI:** `GET /openapi.json` for generic REST clients and adapters.
+- **Pairing:** a short-lived, single-use approval flow issues a separate Bearer credential for each client.
+- **Data plane:** the owner explicitly enables Cloud Sync and chooses the Projects / Memories that may be uploaded. The Worker stores a scoped snapshot in D1.
+- **Authorization:** each request intersects the owner's Cloud Sync scope with that individual credential's scope and permissions.
 
-## Current status
+The built-in client catalog is only setup guidance. It is not an allowlist of supported AI products.
 
-**Pairing foundation only. Not deployable and not production-ready.**
+## Current capabilities
 
-The initial D1 migration defines:
+- Supabase JWT verification for PMM Web control-plane requests.
+- Pairing creation, owner approval, one-time exchange, credential listing and revocation.
+- SHA-256 hashes only for pairing codes and Bearer credentials. Raw credentials are returned only at issuance.
+- Explicit Cloud Sync consent and scope selection.
+- Workspace snapshot upload with a 512 KiB payload ceiling and record-count limits.
+- MCP `initialize`, `ping`, `tools/list`, and `tools/call`.
+- Read-only MCP tools:
+  - `search_memories`
+  - `get_memory`
+- Read-only REST endpoints with the same authorization rules.
+- OpenAPI 3.1 document for generic REST integrations.
+- Automatic browser-side sync after Project / Memory repository writes, once Cloud Sync has been enabled.
 
-- `pairing_sessions`: short-lived pairing state, user binding, requested scope, permissions, approval and consumption state.
-- `connection_credentials`: per-client credentials, scope, permissions, expiration, last-use and revocation state.
+## Important limits
 
-The schema intentionally does not store raw pairing codes or raw access tokens. A partial unique index guarantees at most one credential per pairing session.
+- Cloud Sync is **off by default**. No workspace data is uploaded until the owner enables it and confirms the selected scope in PMM Web.
+- The first implementation stores one JSON snapshot per user in D1. It is bounded in size and is not yet an incremental event-based sync engine.
+- Automatic sync is triggered by PMM's Project / Memory repository write transactions while the app is running. If the browser is closed or offline, changes are uploaded after the app reconnects and a subsequent write triggers sync; use **Sync now** to force an update.
+- AI-side writes are not implemented. The `change` permission is stored for future write-capable tools but does not currently grant write operations.
+- Cloud snapshot data is stored in D1. Do not treat this as end-to-end encrypted storage.
+- A client must support MCP over HTTP with Bearer authentication, or use REST/OpenAPI through an adapter. An AI product that cannot call remote tools or HTTP APIs cannot connect directly.
+- The local MCP Bridge remains an optional alternative for local-only MCP clients.
 
-## Security invariants
+## Cloud Sync control plane
 
-1. Every pairing session belongs to one authenticated PMM user.
-2. Pairing sessions are short-lived and single-use.
-3. A session is bound to one client identity/type, explicit scope, and explicit permissions.
-4. A credential is unique to one client connection.
-5. Revoking one credential must not affect other connections.
-6. Every MCP request must re-check credential status, expiration, user ownership, scope, and permissions.
-7. Local Bridge sync tokens and Cloud Gateway credentials are separate credential domains.
-8. Connecting an AI client must never silently upload browser-local PMM data.
+### Read current preference
 
-## Planned implementation order
+`GET /v1/sync/preferences`
 
-1. Identity-provider integration and verified user-session middleware.
-2. Pairing-session creation, approval, expiry, and atomic single-use exchange. The initial API routes are implemented; the browser authorization UX and abuse controls are not.
-3. Credential issuance, hash verification, rotation, and revocation.
-4. MCP authorization and tool routing using the existing PMM tool contracts.
-5. Explicit cloud-backed or user-authorized encrypted-replica data source.
-6. PMM Web Connect UX.
+Requires a Supabase user access token. Cloud Sync is initially disabled.
 
-## Authentication foundation\n\nThe Worker exposes `GET /v1/session`, which verifies a Supabase Auth access token using the project's HTTPS JWKS endpoint. It checks the issuer, `authenticated` audience, signing algorithm, subject, and role. The endpoint returns only the authenticated user ID and role. Configure `SUPABASE_URL` as a Worker environment variable. Do not use the Supabase service-role key in the browser or this JWT verification path.\n\nThe Worker health endpoint reports `ready: false` until pairing, credential issuance, authorization, and data routing are implemented.\n\n## Browser CORS configuration
+### Enable / disable
 
-The Worker uses an exact HTTPS origin allowlist for browser requests. Configure the non-secret `WEB_ORIGINS` Worker variable as a comma-separated list of deployed PMM Web origins, for example:
+`POST /v1/sync/preferences`
 
-```text
-WEB_ORIGINS=https://pmm.example.com,https://staging-pmm.example.com
+Enable request:
+
+```json
+{
+  "enabled": true,
+  "scope": {
+    "version": 1,
+    "mode": "selected",
+    "projects": ["project-id"],
+    "memories": ["memory-id"]
+  },
+  "consentVersion": "pmm-cloud-sync-v1"
+}
 ```
 
-Do not use `*`, URL paths, or untrusted preview origins. Browser preflight requests are limited to `GET` and `POST` with `Authorization` and `Content-Type` headers. CORS is not authentication; protected routes still require a verified Supabase access token. Local development origins must be explicitly added to the allowlist when needed.
+Use `mode: "all"` with empty `projects` and `memories` to allow the entire workspace. Disable with `{"enabled":false,"scope":null,"consentVersion":null}`. Disabling also deletes the stored Cloud snapshot.
 
-## Deployment prerequisites
+### Upload a snapshot
 
-The implementation will target Cloudflare Workers + D1 and Supabase Auth, subject to completing issuer/JWKS validation, key management, abuse controls, and deployment configuration. No production credentials or database identifiers belong in this repository.
+`POST /v1/sync/snapshot`
 
-Do not configure a live deployment until the authentication and authorization flows have been implemented and tested.
+Requires the owner's Supabase user access token and enabled Cloud Sync. Body:
 
+```json
+{
+  "workspace": {
+    "projects": [],
+    "folders": [],
+    "memories": []
+  }
+}
+```
 
-## Implemented pairing API (initial contract)
+The Worker independently filters the submitted records against the saved owner scope. The browser also filters before upload to minimize data transfer.
 
-- `POST /v1/pairings` — requires a verified Supabase user JWT. Accepts `clientName`, `clientType` (`mcp`, `rest`, or `sdk`), a non-empty `scope` array, and explicit `permissions` (`read` and/or `change`). Returns a high-entropy, short-lived pairing code once.
-- `POST /v1/pairings/approve` — requires the same authenticated PMM account that owns the pairing. Requires the pairing ID and code, and only approves a still-pending, unexpired request.
-- `POST /v1/pairings/exchange` — accepts the pairing ID and code, and returns a client-specific 90-day bearer credential only after approval. The exchange is transactional and single-use.
+## Client pairing
 
-- `GET /v1/credential` — validates a client Bearer credential, rejects unknown, expired, or revoked credentials, and updates `last_used_at`. Returns client metadata, scope, permissions, and expiry only; never returns the credential itself.
-- `GET /v1/credentials` — requires the owning Supabase user session and lists that user's credential metadata without hashes or raw tokens.
-- `POST /v1/credentials/revoke` — requires the owning Supabase user session and accepts `credentialId`; revokes only an active credential owned by that user.
+1. In PMM Web, open Connections and create a pairing request with a client name, type, access scope and permissions.
+2. Approve the pairing as the workspace owner.
+3. Transfer the one-time exchange details only to the intended client.
+4. The client sends `POST /v1/pairings/exchange` with the pairing ID and code.
+5. The client receives a Bearer credential once. Store it securely in the client's credential manager.
 
-The raw pairing code and bearer credential are returned only to the caller at issuance time; only SHA-256 hashes are persisted. The exchange route is intentionally unauthenticated because it is the client hand-off step, so production deployment still requires edge rate limits, abuse monitoring, and careful handling of the one-time code. The current API is a backend foundation, not yet the final zero-copy browser/OAuth onboarding flow. Do not expose these endpoints publicly until those controls and the PMM Web approval experience are complete.
+Pairing API:
 
-## PMM Web configuration foundation
+- `POST /v1/pairings` — create a pending pairing; requires Supabase JWT.
+- `POST /v1/pairings/approve` — owner approval; requires Supabase JWT.
+- `POST /v1/pairings/exchange` — one-time exchange; returns a client-specific credential.
+- `GET /v1/pairings` — list pairing metadata; requires Supabase JWT.
+- `GET /v1/credentials` — list credential metadata; requires Supabase JWT.
+- `POST /v1/credentials/revoke` — revoke one credential owned by the user; requires Supabase JWT.
 
-The Web app now has a validated public configuration module at `user_interface/web/src/cloud/cloudConfig.js` and an environment template at `user_interface/web/.env.example`.
+## MCP client configuration
 
-Set these values in the Web app's local environment when the services exist:
+- Endpoint: `https://<gateway-host>/mcp`
+- Authentication: `Authorization: Bearer <client-credential>`
+- Tools: `search_memories`, `get_memory`
 
-- `VITE_PMM_CLOUD_GATEWAY_URL`: HTTPS origin of the deployed Worker.
-- `VITE_SUPABASE_URL`: HTTPS Supabase project URL.
-- `VITE_SUPABASE_ANON_KEY`: browser-safe publishable/anon key only.
+A credential with no `read` permission receives no tools. Revocation and expiry are checked on every request.
 
-These values are not credentials for a user session. The browser must obtain a real Supabase Auth access token after sign-in before calling protected Gateway routes. Never place a Supabase service-role key in a `VITE_*` variable. The UI configuration module validates HTTPS origins and reports missing settings; it does not create an authenticated session or enable pairing approval by itself.
+## REST / OpenAPI
+
+- OpenAPI document: `https://<gateway-host>/openapi.json`
+- Search: `POST /v1/memories/search` with `{"query":"...","limit":5}`
+- Retrieve: `GET /v1/memories/{id}`
+
+Both endpoints require the same client Bearer credential used by MCP and enforce the same owner consent, scope and Read permission.
+
+## Deployment
+
+From this directory:
+
+```bash
+npm install
+npm run db:migrate:remote
+npm run deploy
+```
+
+The D1 migrations are applied in order. Configure `SUPABASE_URL` as a Worker secret and `WEB_ORIGINS` as a comma-separated exact HTTPS origin allowlist. Never put Supabase service-role keys or client Bearer credentials in browser build variables or source control.
+
+The health endpoint reports implemented capability status. It does not mean a particular user's Cloud Sync is enabled or that a snapshot exists.
