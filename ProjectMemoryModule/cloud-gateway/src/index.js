@@ -522,26 +522,24 @@ function filterWorkspaceByScopes(workspace, syncScope, credentialScope) {
 	const projects = Array.isArray(workspace.projects) ? workspace.projects : [];
 	const folders = Array.isArray(workspace.folders) ? workspace.folders : [];
 	const memories = Array.isArray(workspace.memories) ? workspace.memories : [];
-	const syncAllowsProject = projectId => syncScope.mode === "all" ||
-		syncScope.projects.includes(projectId) ||
-		memories.some(memory => memory.projectId === projectId && syncScope.memories.includes(memory.id));
-	const allowedProjects = projects.filter(project =>
-		syncAllowsProject(project.id) && credentialAllowsProject(credentialScope, project.id)
+	const syncAllowsMemory = memory => syncScope.mode === "all" ||
+		syncScope.projects.includes(memory.projectId) ||
+		syncScope.memories.includes(memory.id);
+	const allowedMemories = memories.filter(memory =>
+		syncAllowsMemory(memory) && credentialAllowsMemory(credentialScope, memory)
 	);
-	const allowedProjectIds = new Set(allowedProjects.map(project => project.id));
-	const allowedMemories = memories.filter(memory => {
-		const syncAllows = syncScope.mode === "all" ||
-			syncScope.projects.includes(memory.projectId) ||
-			syncScope.memories.includes(memory.id);
-		return syncAllows && allowedProjectIds.has(memory.projectId) &&
-			credentialAllowsMemory(credentialScope, memory);
-	});
-	const allowedMemoryIds = new Set(allowedMemories.map(memory => memory.id));
+	const allowedProjectIds = new Set(projects
+		.filter(project =>
+			(syncScope.mode === "all" || syncScope.projects.includes(project.id) ||
+				allowedMemories.some(memory => memory.projectId === project.id)) &&
+			(credentialAllowsProject(credentialScope, project.id) ||
+				allowedMemories.some(memory => memory.projectId === project.id))
+		)
+		.map(project => project.id));
 	return {
-		projects: allowedProjects,
+		projects: projects.filter(project => allowedProjectIds.has(project.id)),
 		folders: folders.filter(folder => allowedProjectIds.has(folder.projectId)),
-		memories: allowedMemories,
-		allowedMemoryIds
+		memories: allowedMemories.filter(memory => allowedProjectIds.has(memory.projectId))
 	};
 }
 
@@ -777,6 +775,9 @@ async function updateSyncPreferences(request, env, user) {
 			enabled ? now : null,
 			now
 		).run();
+		if (!enabled) {
+			await env.DB.prepare("DELETE FROM workspace_snapshots WHERE user_id = ?").bind(user.id).run();
+		}
 		return getSyncPreferences(env, user);
 	} catch {
 		return json(503, { error: "sync_preferences_update_failed" });
@@ -892,6 +893,27 @@ async function handleRequest(request, env) {
 			const auth = await authenticateRequest(request, env);
 			if (!auth.ok) return auth.response;
 			return revokeCredential(request, env, auth.user);
+		}
+
+		if (url.pathname === "/v1/memories/search" && request.method === "POST") {
+			const auth = await authenticateCredential(request, env);
+			if (!auth.ok) return auth.response;
+			const parsed = await readJson(request);
+			if (!parsed.ok) return parsed.response;
+			if (!validString(parsed.body.query, 500)) return json(400, { error: "invalid_query" });
+			const result = await executeMemoryTool(env, auth.credential, "search_memories", parsed.body);
+			if (result.isError) return json(403, { error: "memory_search_unavailable" });
+			return json(200, { content: JSON.parse(result.content[0].text) });
+		}
+
+		if (url.pathname.startsWith("/v1/memories/") && request.method === "GET") {
+			const auth = await authenticateCredential(request, env);
+			if (!auth.ok) return auth.response;
+			const memoryId = decodeURIComponent(url.pathname.slice("/v1/memories/".length));
+			if (!validString(memoryId, 120)) return json(400, { error: "invalid_memory_id" });
+			const result = await executeMemoryTool(env, auth.credential, "get_memory", { id: memoryId });
+			if (result.isError) return json(404, { error: "memory_not_found_or_out_of_scope" });
+			return json(200, JSON.parse(result.content[0].text));
 		}
 
 		if (url.pathname === "/v1/credential" && request.method === "GET") {
