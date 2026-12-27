@@ -1,14 +1,29 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { CheckCircle2, Copy, KeyRound, ShieldCheck } from "lucide-react";
 import { cloudConfig } from "./cloud/cloudConfig";
 import { cloudFetch } from "./cloud/supabaseClient";
+import { memoryRepository } from "./storage/memoryRepository";
 
 export default function CloudPairingPanel({ projects = [], memories = [] }) {
   const [clientName, setClientName] = useState("");
   const [clientType, setClientType] = useState("mcp");
   const [scopeMode, setScopeMode] = useState("workspace");
   const [selectedProjects, setSelectedProjects] = useState([]);
+  const [selectedFolders, setSelectedFolders] = useState([]);
   const [selectedMemories, setSelectedMemories] = useState([]);
+  const [allFolders, setAllFolders] = useState([]);
+
+  useEffect(() => {
+    let active = true;
+    Promise.all(projects.map((project) => memoryRepository.getAllFolders(project.id)))
+      .then((groups) => {
+        if (active) setAllFolders(groups.flat());
+      })
+      .catch(() => {
+        if (active) setAllFolders([]);
+      });
+    return () => { active = false; };
+  }, [projects]);
   const [permissions, setPermissions] = useState({ read: true, change: false });
   const [pairing, setPairing] = useState(null);
   const [issuedCredential, setIssuedCredential] = useState(null);
@@ -19,8 +34,9 @@ export default function CloudPairingPanel({ projects = [], memories = [] }) {
   const scope = useMemo(() => {
     if (scopeMode === "workspace") return ["workspace:*"];
     if (scopeMode === "projects") return selectedProjects.map((id) => "project:" + id);
+    if (scopeMode === "folders") return selectedFolders.map((id) => "folder:" + id);
     return selectedMemories.map((id) => "memory:" + id);
-  }, [scopeMode, selectedProjects, selectedMemories]);
+  }, [scopeMode, selectedProjects, selectedFolders, selectedMemories]);
 
   function toggle(items, id, setter) {
     setter((current) => current.includes(id)
@@ -41,7 +57,7 @@ export default function CloudPairingPanel({ projects = [], memories = [] }) {
       return;
     }
     if (!scope.length) {
-      setError("Choose at least one Project or Memory.");
+      setError(`Choose at least one item in Selected ${scopeMode}.`);
       return;
     }
     const allowedPermissions = Object.entries(permissions)
@@ -187,6 +203,7 @@ export default function CloudPairingPanel({ projects = [], memories = [] }) {
           <div className="connection-scope-options">
             <label><input type="radio" name="cloud-scope" checked={scopeMode === "workspace"} onChange={() => setScopeMode("workspace")} /> Entire workspace</label>
             <label><input type="radio" name="cloud-scope" checked={scopeMode === "projects"} onChange={() => setScopeMode("projects")} /> Selected Projects</label>
+            <label><input type="radio" name="cloud-scope" checked={scopeMode === "folders"} onChange={() => setScopeMode("folders")} /> Selected Folders</label>
             <label><input type="radio" name="cloud-scope" checked={scopeMode === "memories"} onChange={() => setScopeMode("memories")} /> Selected Memories</label>
           </div>
           {scopeMode === "projects" && (
@@ -197,6 +214,16 @@ export default function CloudPairingPanel({ projects = [], memories = [] }) {
                   <span><strong>{project.name}</strong></span>
                 </label>
               )) : <p className="muted">No Projects available.</p>}
+            </div>
+          )}
+          {scopeMode === "folders" && (
+            <div className="connection-choice-list">
+              {allFolders.length ? allFolders.map((folder) => (
+                <label key={folder.id}>
+                  <input type="checkbox" checked={selectedFolders.includes(folder.id)} onChange={() => toggle(selectedFolders, folder.id, setSelectedFolders)} />
+                  <span><strong>{folder.name || "Untitled Folder"}</strong><small>{projects.find((project) => project.id === folder.projectId)?.name || "Project"}</small></span>
+                </label>
+              )) : <p className="muted">No Folders available.</p>}
             </div>
           )}
           {scopeMode === "memories" && (
