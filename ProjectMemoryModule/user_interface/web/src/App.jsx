@@ -250,6 +250,14 @@ function App() {
 					</button>
 
 					<button
+						className={`nav-item ${page === "History" ? "active" : ""}`}
+						onClick={() => navigate("History")}
+					>
+						<HistoryIcon aria-hidden="true" />
+						History
+					</button>
+
+					<button
 						className={`nav-item ${page === "Connections" ? "active" : ""}`}
 						onClick={() => navigate("Connections")}
 					>
