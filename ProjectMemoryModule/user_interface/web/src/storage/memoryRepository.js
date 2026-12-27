@@ -30,6 +30,9 @@ async function runTransaction(storeNames, mode, callback) {
 	try {
 		const result = await callback(transaction);
 		await completed;
+		if (mode === "readwrite" && typeof window !== "undefined") {
+			window.dispatchEvent(new Event("pmm:workspace-changed"));
+		}
 		return result;
 	} catch (error) {
 		try {
