@@ -122,11 +122,17 @@ export default function CloudPairingPanel({ projects = [], memories = [] }) {
           getMemory: { method: "GET", path: "/v1/memories/{id}" },
           headers: { Authorization: "Bearer " + issuedCredential.credential }
         }
-      : {
-          transport: "streamable-http",
-          endpoint: cloudConfig.gatewayUrl + "/mcp",
-          headers: { Authorization: "Bearer " + issuedCredential.credential }
-        };
+      : pairing.clientType === "sdk"
+        ? {
+            baseUrl: cloudConfig.gatewayUrl,
+            authentication: { type: "bearer", token: issuedCredential.credential },
+            openapiUrl: cloudConfig.gatewayUrl + "/openapi.json"
+          }
+        : {
+            transport: "streamable-http",
+            endpoint: cloudConfig.gatewayUrl + "/mcp",
+            headers: { Authorization: "Bearer " + issuedCredential.credential }
+          };
     try {
       await navigator.clipboard.writeText(JSON.stringify(setup, null, 2));
       setMessage("Connection details copied. Paste them only into the intended client's secure connection settings.");
@@ -237,7 +243,7 @@ export default function CloudPairingPanel({ projects = [], memories = [] }) {
               <small>Bearer credential. It is shown only in this active panel.</small>
               <code>{issuedCredential.credential}</code>
               <button className="primary-button" type="button" onClick={copyIssuedSetup}><Copy size={15} /> Copy connection setup</button>
-              <p className="connection-note">{pairing.clientType === "rest" ? "REST setup includes the OpenAPI document and authorized API routes." : "MCP setup uses the remote Streamable HTTP endpoint and Bearer authentication."} Closing this panel clears the credential from the screen. If you lose it, revoke it and create a new pairing.</p>
+              <p className="connection-note">{pairing.clientType === "rest" ? "REST setup includes the OpenAPI document and authorized API routes." : pairing.clientType === "sdk" ? "SDK setup provides the gateway base URL, Bearer token and OpenAPI document for an adapter." : "MCP setup uses the remote Streamable HTTP endpoint and Bearer authentication."} Closing this panel clears the credential from the screen. If you lose it, revoke it and create a new pairing.</p>
             </div>
           ) : (
             <>
