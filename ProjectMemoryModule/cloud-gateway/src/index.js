@@ -61,8 +61,8 @@ function handlePreflight(request, env) {
 	});
 }
 
-async function readJson(request) {
-	const MAX_BODY_BYTES = 16_384;
+async function readJson(request, maxBodyBytes = 16_384) {
+	const MAX_BODY_BYTES = maxBodyBytes;
 	const declaredLength = Number(request.headers.get("Content-Length") || 0);
 
 	if (Number.isFinite(declaredLength) && declaredLength > MAX_BODY_BYTES) {
@@ -505,6 +505,210 @@ async function revokeSyncDevice(request, env, user) {
 	}
 }
 
+
+const MAX_SNAPSHOT_BYTES = 512 * 1024;
+
+function credentialAllowsProject(scope, projectId) {
+	return scope.includes("workspace:*") || scope.includes("project:" + projectId);
+}
+
+function credentialAllowsMemory(scope, memory) {
+	return scope.includes("workspace:*") ||
+		scope.includes("memory:" + memory.id) ||
+		scope.includes("project:" + memory.projectId);
+}
+
+function filterWorkspaceByScopes(workspace, syncScope, credentialScope) {
+	const projects = Array.isArray(workspace.projects) ? workspace.projects : [];
+	const folders = Array.isArray(workspace.folders) ? workspace.folders : [];
+	const memories = Array.isArray(workspace.memories) ? workspace.memories : [];
+	const syncAllowsProject = projectId => syncScope.mode === "all" ||
+		syncScope.projects.includes(projectId) ||
+		memories.some(memory => memory.projectId === projectId && syncScope.memories.includes(memory.id));
+	const allowedProjects = projects.filter(project =>
+		syncAllowsProject(project.id) && credentialAllowsProject(credentialScope, project.id)
+	);
+	const allowedProjectIds = new Set(allowedProjects.map(project => project.id));
+	const allowedMemories = memories.filter(memory => {
+		const syncAllows = syncScope.mode === "all" ||
+			syncScope.projects.includes(memory.projectId) ||
+			syncScope.memories.includes(memory.id);
+		return syncAllows && allowedProjectIds.has(memory.projectId) &&
+			credentialAllowsMemory(credentialScope, memory);
+	});
+	const allowedMemoryIds = new Set(allowedMemories.map(memory => memory.id));
+	return {
+		projects: allowedProjects,
+		folders: folders.filter(folder => allowedProjectIds.has(folder.projectId)),
+		memories: allowedMemories,
+		allowedMemoryIds
+	};
+}
+
+async function loadWorkspaceSnapshot(env, userId) {
+	const row = await env.DB.prepare(`
+		SELECT payload_json, version, updated_at
+		FROM workspace_snapshots WHERE user_id = ? LIMIT 1
+	`).bind(userId).first();
+	if (!row) return null;
+	return {
+		workspace: JSON.parse(row.payload_json),
+		version: row.version,
+		updatedAt: row.updated_at
+	};
+}
+
+async function uploadWorkspaceSnapshot(request, env, user) {
+	const consent = await requireEnabledSync(env, user);
+	if (!consent.ok) return consent.response;
+	const parsed = await readJson(request, MAX_SNAPSHOT_BYTES);
+	if (!parsed.ok) return parsed.response;
+	const workspace = parsed.body.workspace;
+	if (!workspace || typeof workspace !== "object" ||
+		!Array.isArray(workspace.projects) || !Array.isArray(workspace.folders) ||
+		!Array.isArray(workspace.memories)) {
+		return json(400, { error: "invalid_workspace_snapshot" });
+	}
+	if (workspace.projects.length > 500 || workspace.folders.length > 2000 ||
+		workspace.memories.length > 5000) {
+		return json(413, { error: "workspace_snapshot_limit_exceeded" });
+	}
+	const filtered = filterWorkspaceByScopes(
+		workspace,
+		consent.scope,
+		["workspace:*"]
+	);
+	const safeWorkspace = {
+		projects: filtered.projects,
+		folders: filtered.folders,
+		memories: filtered.memories
+	};
+	const payload = JSON.stringify(safeWorkspace);
+	const byteSize = new TextEncoder().encode(payload).byteLength;
+	if (byteSize > MAX_SNAPSHOT_BYTES) return json(413, { error: "workspace_snapshot_too_large" });
+	const now = Math.floor(Date.now() / 1000);
+	try {
+		await env.DB.prepare(`
+			INSERT INTO workspace_snapshots (user_id, payload_json, version, byte_size, updated_at)
+			VALUES (?, ?, 1, ?, ?)
+			ON CONFLICT(user_id) DO UPDATE SET
+				payload_json = excluded.payload_json,
+				version = workspace_snapshots.version + 1,
+				byte_size = excluded.byte_size,
+				updated_at = excluded.updated_at
+		`).bind(user.id, payload, byteSize, now).run();
+		return json(200, {
+			stored: true,
+			version: (await loadWorkspaceSnapshot(env, user.id))?.version || 1,
+			updatedAt: now,
+			counts: {
+				projects: safeWorkspace.projects.length,
+				folders: safeWorkspace.folders.length,
+				memories: safeWorkspace.memories.length
+			}
+		});
+	} catch {
+		return json(503, { error: "workspace_snapshot_storage_failed" });
+	}
+}
+
+async function getCredentialWorkspace(env, credential) {
+	if (!credential.permissions.includes("read")) {
+		return { ok: false, response: json(403, { error: "read_permission_required" }) };
+	}
+	const consent = await requireEnabledSync(env, { id: credential.userId });
+	if (!consent.ok) return { ok: false, response: consent.response };
+	try {
+		const snapshot = await loadWorkspaceSnapshot(env, credential.userId);
+		if (!snapshot) {
+			return { ok: false, response: json(404, { error: "workspace_snapshot_not_available" }) };
+		}
+		const filtered = filterWorkspaceByScopes(
+			snapshot.workspace,
+			consent.scope,
+			credential.scope
+		);
+		return {
+			ok: true,
+			workspace: {
+				projects: filtered.projects,
+				folders: filtered.folders,
+				memories: filtered.memories
+			},
+			version: snapshot.version,
+			updatedAt: snapshot.updatedAt
+		};
+	} catch {
+		return { ok: false, response: json(503, { error: "workspace_snapshot_unavailable" }) };
+	}
+}
+
+function searchWorkspaceMemories(workspace, query, limit = 5) {
+	const normalized = String(query || "").trim().toLowerCase();
+	if (!normalized) return [];
+	const safeLimit = Math.max(1, Math.min(20, Number.isInteger(limit) ? limit : 5));
+	return workspace.memories
+		.map(memory => {
+			const text = [memory.title, memory.description, memory.content].join(" ").toLowerCase();
+			const terms = normalized.split(/\\s+/).filter(Boolean);
+			const score = terms.reduce((total, term) => total + (text.includes(term) ? 1 : 0), 0);
+			return { memory, score };
+		})
+		.filter(item => item.score > 0)
+		.sort((a, b) => b.score - a.score)
+		.slice(0, safeLimit)
+		.map(item => ({
+			id: item.memory.id,
+			projectId: item.memory.projectId,
+			title: item.memory.title || "",
+			description: item.memory.description || "",
+			content: item.memory.content || "",
+			updatedAt: item.memory.updatedAt || null
+		}));
+}
+
+async function executeMemoryTool(env, credential, name, args = {}) {
+	const access = await getCredentialWorkspace(env, credential);
+	if (!access.ok) return { isError: true, content: [{ type: "text", text: "Workspace data is unavailable. Check that Cloud Sync is enabled and a snapshot has been uploaded." }] };
+	if (name === "search_memories") {
+		const results = searchWorkspaceMemories(access.workspace, args.query, args.limit ?? 5);
+		return { content: [{ type: "text", text: JSON.stringify({ results, snapshotVersion: access.version }) }] };
+	}
+	if (name === "get_memory") {
+		const id = String(args.id || "");
+		const memory = access.workspace.memories.find(item => item.id === id);
+		if (!memory) return { isError: true, content: [{ type: "text", text: "Memory not found or outside this connection's access scope." }] };
+		return { content: [{ type: "text", text: JSON.stringify({ memory, snapshotVersion: access.version }) }] };
+	}
+	return null;
+}
+
+const MEMORY_TOOLS = [
+	{
+		name: "search_memories",
+		description: "Search PMM Memories available to this connection. Results are limited by the owner's sync consent and this credential's scope.",
+		inputSchema: {
+			type: "object",
+			properties: {
+				query: { type: "string", description: "Words or phrases to search for." },
+				limit: { type: "integer", minimum: 1, maximum: 20, default: 5 }
+				},
+			required: ["query"],
+			additionalProperties: false
+		}
+	},
+	{
+		name: "get_memory",
+		description: "Retrieve one PMM Memory by ID if it is within this connection's authorized scope.",
+		inputSchema: {
+			type: "object",
+			properties: { id: { type: "string" } },
+			required: ["id"],
+			additionalProperties: false
+		}
+	}
+];
+
 const MCP_PROTOCOL_VERSIONS = new Set(["2025-03-26", "2024-11-05"]);
 
 function mcpResult(id, result) {
@@ -602,12 +806,21 @@ async function handleMcp(request, env) {
 			protocolVersion,
 			capabilities: { tools: { listChanged: false } },
 			serverInfo: { name: "pmm-cloud-gateway", version: "0.1.0" },
-			instructions: "PMM MCP Gateway. Available tools will appear after data-source integration is configured."
+			instructions: "PMM MCP Gateway. Use search_memories and get_memory to read only the Memories authorized by the workspace owner."
 		});
 	}
 	if (message.method === "ping") return mcpResult(message.id, {});
-	if (message.method === "tools/list") return mcpResult(message.id, { tools: [] });
-	if (message.method === "tools/call") return mcpError(message.id, -32601, "No MCP tools are registered yet.");
+	if (message.method === "tools/list") return mcpResult(message.id, { tools: MEMORY_TOOLS });
+	if (message.method === "tools/call") {
+		const name = message.params?.name;
+		const args = message.params?.arguments || {};
+		if (!MEMORY_TOOLS.some(tool => tool.name === name)) {
+			return mcpError(message.id, -32602, "Unknown tool.");
+		}
+		const result = await executeMemoryTool(env, auth.credential, name, args);
+		if (!result) return mcpError(message.id, -32602, "Unknown tool.");
+		return mcpResult(message.id, result);
+	}
 	return mcpError(message.id, -32601, "Method not found");
 }
 async function handleRequest(request, env) {
@@ -616,10 +829,10 @@ async function handleRequest(request, env) {
 		if (request.method === "GET" && url.pathname === "/health") {
 			return json(200, {
 				name: "PMM Cloud Gateway",
-				status: "mcp-foundation",
-				ready: false,
-				capabilities: ["supabase-jwt-verification", "pairing-session-creation", "pairing-approval", "single-use-credential-exchange", "credential-validation", "credential-listing", "credential-revocation", "sync-preferences", "sync-device-registration", "sync-device-listing", "sync-device-revocation", "authenticated-mcp-json-rpc", "mcp-initialize", "mcp-ping", "mcp-tools-list"],
-				reason: "MCP JSON-RPC foundation is available; tool execution and data-source integration are not implemented yet."
+				status: "mcp-data-ready",
+				ready: true,
+				capabilities: ["supabase-jwt-verification", "pairing-session-creation", "pairing-approval", "single-use-credential-exchange", "credential-validation", "credential-listing", "credential-revocation", "sync-preferences", "sync-device-registration", "sync-device-listing", "sync-device-revocation", "authenticated-mcp-json-rpc", "mcp-initialize", "mcp-ping", "mcp-tools-list", "mcp-tools-call", "workspace-snapshot-upload", "scoped-memory-search", "scoped-memory-retrieval"],
+				reason: "MCP tools are available when the owner enables Cloud Sync and uploads an authorized workspace snapshot."
 			});
 		}
 
@@ -633,6 +846,12 @@ async function handleRequest(request, env) {
 
 
 		
+		if (url.pathname === "/v1/sync/snapshot" && request.method === "POST") {
+			const auth = await authenticateRequest(request, env);
+			if (!auth.ok) return auth.response;
+			return uploadWorkspaceSnapshot(request, env, auth.user);
+		}
+
 		if (url.pathname === "/v1/sync/preferences" && request.method === "GET") {
 			const auth = await authenticateRequest(request, env);
 			if (!auth.ok) return auth.response;
