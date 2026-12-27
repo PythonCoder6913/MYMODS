@@ -1,0 +1,203 @@
+import { useEffect, useMemo, useState } from "react";
+import { Cloud, RefreshCw, ShieldCheck, CloudOff } from "lucide-react";
+import { cloudFetch } from "./cloud/supabaseClient";
+import { projectRepository } from "./storage/projectRepository";
+import { memoryRepository } from "./storage/memoryRepository";
+
+const CONSENT_VERSION = "pmm-cloud-sync-v1";
+
+export default function CloudWorkspaceSyncPanel({ projects = [], memories = [] }) {
+	const [mode, setMode] = useState("all");
+	const [projectIds, setProjectIds] = useState([]);
+	const [memoryIds, setMemoryIds] = useState([]);
+	const [enabled, setEnabled] = useState(false);
+	const [consentChecked, setConsentChecked] = useState(false);
+	const [busy, setBusy] = useState(false);
+	const [error, setError] = useState("");
+	const [message, setMessage] = useState("");
+	const [snapshot, setSnapshot] = useState(null);
+
+	const scope = useMemo(() => ({
+		version: 1,
+		mode,
+		projects: mode === "selected" ? projectIds : [],
+		memories: mode === "selected" ? memoryIds : []
+	}), [mode, projectIds, memoryIds]);
+
+	useEffect(() => {
+		let active = true;
+		cloudFetch("/v1/sync/preferences")
+			.then(result => {
+				if (!active) return;
+				const preferences = result.preferences || {};
+				setEnabled(Boolean(preferences.enabled));
+				if (preferences.scope?.version === 1) {
+					setMode(preferences.scope.mode || "all");
+					setProjectIds(preferences.scope.projects || []);
+					setMemoryIds(preferences.scope.memories || []);
+				}
+			})
+			.catch(() => {});
+		return () => { active = false; };
+	}, []);
+
+	function toggleId(id, values, setter) {
+		setter(values.includes(id) ? values.filter(value => value !== id) : [...values, id]);
+	}
+
+	function buildScopedWorkspace(allProjects, allFolders, allMemories) {
+		if (scope.mode === "all") {
+			return { projects: allProjects, folders: allFolders, memories: allMemories };
+		}
+		const selectedMemories = allMemories.filter(memory =>
+			scope.memories.includes(memory.id) || scope.projects.includes(memory.projectId)
+		);
+		const selectedProjectIds = new Set([
+			...scope.projects,
+			...selectedMemories.map(memory => memory.projectId)
+		]);
+		return {
+			projects: allProjects.filter(project => selectedProjectIds.has(project.id)),
+			folders: allFolders.filter(folder => selectedProjectIds.has(folder.projectId)),
+			memories: selectedMemories
+		};
+	}
+
+	async function uploadSnapshot() {
+		const allProjects = await projectRepository.getAll();
+		const groups = await Promise.all(allProjects.map(async project => {
+			const [folders, projectMemories] = await Promise.all([
+				memoryRepository.getAllFolders(project.id),
+				memoryRepository.getAllMemories(project.id)
+			]);
+			return { folders, memories: projectMemories };
+		}));
+		const workspace = buildScopedWorkspace(
+			allProjects,
+			groups.flatMap(group => group.folders),
+			groups.flatMap(group => group.memories)
+		);
+		const result = await cloudFetch("/v1/sync/snapshot", {
+			method: "POST",
+			body: JSON.stringify({ workspace })
+		});
+		setSnapshot(result);
+		return result;
+	}
+
+	async function enableAndSync() {
+		setError("");
+		setMessage("");
+		if (!consentChecked) {
+			setError("Confirm that you understand the selected workspace data will be uploaded to PMM Cloud.");
+			return;
+		}
+		if (scope.mode === "selected" && !scope.projects.length && !scope.memories.length) {
+			setError("Choose at least one Project or Memory.");
+			return;
+		}
+		setBusy(true);
+		try {
+			await cloudFetch("/v1/sync/preferences", {
+				method: "POST",
+				body: JSON.stringify({ enabled: true, scope, consentVersion: CONSENT_VERSION })
+			});
+			setEnabled(true);
+			const result = await uploadSnapshot();
+			setMessage("Cloud Sync enabled. Your selected data is now available to authorized connections.");
+			setConsentChecked(false);
+		} catch (syncError) {
+			setError(syncError.message || "Could not enable Cloud Sync.");
+		} finally {
+			setBusy(false);
+		}
+	}
+
+	async function syncNow() {
+		setError("");
+		setMessage("");
+		setBusy(true);
+		try {
+			await cloudFetch("/v1/sync/preferences", {
+				method: "POST",
+				body: JSON.stringify({ enabled: true, scope, consentVersion: CONSENT_VERSION })
+			});
+			const result = await uploadSnapshot();
+			setMessage("Workspace snapshot updated.");
+		} catch (syncError) {
+			setError(syncError.message || "Could not synchronize the workspace.");
+		} finally {
+			setBusy(false);
+		}
+	}
+
+	async function disableSync() {
+		setError("");
+		setMessage("");
+		setBusy(true);
+		try {
+			await cloudFetch("/v1/sync/preferences", {
+				method: "POST",
+				body: JSON.stringify({ enabled: false, scope: null, consentVersion: null })
+			});
+			setEnabled(false);
+			setSnapshot(null);
+			setMessage("Cloud Sync disabled. The Cloud snapshot has been deleted.");
+		} catch (syncError) {
+			setError(syncError.message || "Could not disable Cloud Sync.");
+		} finally {
+			setBusy(false);
+		}
+	}
+
+	return (
+		<section className="connection-bridge-panel cloud-workspace-sync-panel">
+			<div className="connection-section-heading">
+				<h2><Cloud size={17} /> PMM Cloud Data Sync</h2>
+				<p>Make selected workspace data available to remote MCP and REST clients. Nothing is uploaded until you explicitly enable sync.</p>
+			</div>
+			<div className="cloud-pairing-scope">
+				<strong>Data allowed in Cloud</strong>
+				<div className="connection-scope-options">
+					<label><input type="radio" checked={mode === "all"} onChange={() => setMode("all")} /> Entire workspace</label>
+					<label><input type="radio" checked={mode === "selected"} onChange={() => setMode("selected")} /> Selected Projects / Memories</label>
+				</div>
+				{mode === "selected" && (
+					<div className="connection-choice-list">
+						{projects.map(project => (
+							<label key={project.id}>
+								<input type="checkbox" checked={projectIds.includes(project.id)} onChange={() => toggleId(project.id, projectIds, setProjectIds)} />
+								<span><strong>{project.name}</strong><small>Include this Project and its Memories</small></span>
+							</label>
+						))}
+						{memories.map(memory => (
+							<label key={memory.id}>
+								<input type="checkbox" checked={memoryIds.includes(memory.id)} onChange={() => toggleId(memory.id, memoryIds, setMemoryIds)} />
+								<span><strong>{memory.title || "Untitled Memory"}</strong><small>Individual Memory</small></span>
+							</label>
+						))}
+					</div>
+				)}
+			</div>
+			{enabled ? (
+				<div className="connection-editor-actions">
+					<span className="connection-note"><ShieldCheck size={15} /> Cloud Sync is enabled.</span>
+					<button type="button" className="secondary-button" onClick={syncNow} disabled={busy}><RefreshCw size={15} /> {busy ? "Syncing..." : "Sync now"}</button>
+					<button type="button" className="secondary-button" onClick={disableSync} disabled={busy}><CloudOff size={15} /> Disable and delete Cloud copy</button>
+				</div>
+			) : (
+				<>
+					<label className="connection-note">
+						<input type="checkbox" checked={consentChecked} onChange={event => setConsentChecked(event.target.checked)} />
+						I agree to upload the selected Projects, Folders and Memories to PMM Cloud so authorized connections can read them.
+					</label>
+					<button type="button" className="primary-button" onClick={enableAndSync} disabled={busy}><Cloud size={15} /> {busy ? "Enabling and syncing..." : "Enable Cloud Sync"}</button>
+				</>
+			)}
+			{snapshot && <p className="connection-note">Snapshot v{snapshot.version} · {snapshot.counts?.projects || 0} Projects · {snapshot.counts?.memories || 0} Memories</p>}
+			{error && <p className="connection-form-error" role="alert">{error}</p>}
+			{message && <p className="connection-note" role="status">{message}</p>}
+			<p className="connection-note"><ShieldCheck size={15} /> Disabling sync deletes the Cloud snapshot. Each AI credential still has its own narrower access scope.</p>
+		</section>
+	);
+}
