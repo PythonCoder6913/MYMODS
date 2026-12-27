@@ -255,7 +255,10 @@ async function createPairing(request, env, user) {
 		return json(400, { error: "invalid_client", message: "A clientName (max 80 characters) and supported clientType are required." });
 	}
 	if (!Array.isArray(body.scope) || body.scope.length < 1 || body.scope.length > 50 ||
-		body.scope.some(item => !validString(item, 120))) {
+		body.scope.some(item => !validString(item, 120) ||
+			!(item === "workspace:*" || /^(project|folder|memory):[^:]{1,120}$/.test(item))) ||
+		new Set(body.scope).size !== body.scope.length ||
+		(body.scope.includes("workspace:*") && body.scope.length !== 1)) {
 		return json(400, { error: "invalid_scope" });
 	}
 	const permissions = body.permissions;
@@ -376,10 +379,11 @@ const SYNC_DEVICE_TYPES = new Set(["web", "desktop", "mobile"]);
 
 function normalizeSyncScope(value) {
 	if (Array.isArray(value)) {
-		return { version: 1, mode: "selected", projects: value, folders: [], memories: [] };
+		return { version: 1, mode: "projects", projects: value, folders: [], memories: [] };
 	}
 	if (!value || typeof value !== "object" || Array.isArray(value)) return null;
-	if (value.version !== 1 || !["all", "selected"].includes(value.mode)) return null;
+	const supportedModes = ["all", "projects", "folders", "memories", "selected"];
+	if (value.version !== 1 || !supportedModes.includes(value.mode)) return null;
 	const projects = value.projects ?? [];
 	const folders = value.folders ?? [];
 	const memories = value.memories ?? [];
@@ -391,7 +395,10 @@ function normalizeSyncScope(value) {
 		new Set(projects).size !== projects.length ||
 		new Set(folders).size !== folders.length ||
 		new Set(memories).size !== memories.length) return null;
-	if (value.mode === "selected" && projects.length === 0 && folders.length === 0 && memories.length === 0) return null;
+	if (value.mode === "projects" && (!projects.length || folders.length || memories.length)) return null;
+	if (value.mode === "folders" && (!folders.length || projects.length || memories.length)) return null;
+	if (value.mode === "memories" && (!memories.length || projects.length || folders.length)) return null;
+	if (value.mode === "selected" && !projects.length && !folders.length && !memories.length) return null;
 	if (value.mode === "all" && (projects.length || folders.length || memories.length)) return null;
 	return { version: 1, mode: value.mode, projects, folders, memories };
 }
@@ -515,9 +522,16 @@ function credentialAllowsProject(scope, projectId) {
 	return scope.includes("workspace:*") || scope.includes("project:" + projectId);
 }
 
+function credentialAllowsFolder(scope, folder) {
+	return scope.includes("workspace:*") ||
+		scope.includes("project:" + folder.projectId) ||
+		scope.includes("folder:" + folder.id);
+}
+
 function credentialAllowsMemory(scope, memory) {
 	return scope.includes("workspace:*") ||
 		scope.includes("memory:" + memory.id) ||
+		scope.includes("folder:" + memory.folderId) ||
 		scope.includes("project:" + memory.projectId);
 }
 
@@ -525,18 +539,28 @@ function filterWorkspaceByScopes(workspace, syncScope, credentialScope) {
 	const projects = Array.isArray(workspace.projects) ? workspace.projects : [];
 	const folders = Array.isArray(workspace.folders) ? workspace.folders : [];
 	const memories = Array.isArray(workspace.memories) ? workspace.memories : [];
+	const legacySelected = syncScope.mode === "selected";
+	const syncAllowsProject = projectId => syncScope.mode === "all" ||
+		syncScope.projects.includes(projectId) ||
+		(legacySelected && syncScope.projects.includes(projectId));
+	const syncAllowsFolder = folder => syncScope.mode === "all" ||
+		syncScope.projects.includes(folder.projectId) ||
+		syncScope.folders.includes(folder.id) ||
+		(legacySelected && syncScope.folders.includes(folder.id));
 	const syncAllowsMemory = memory => syncScope.mode === "all" ||
-		syncScope.memories.includes(memory.id);
+		syncScope.projects.includes(memory.projectId) ||
+		syncScope.folders.includes(memory.folderId) ||
+		syncScope.memories.includes(memory.id) ||
+		(legacySelected && syncScope.memories.includes(memory.id));
+	const allowedFolders = folders.filter(folder =>
+		syncAllowsFolder(folder) && credentialAllowsFolder(credentialScope, folder)
+	);
 	const allowedMemories = memories.filter(memory =>
 		syncAllowsMemory(memory) && credentialAllowsMemory(credentialScope, memory)
 	);
-	const allowedFolders = folders.filter(folder =>
-		syncScope.mode === "all" ||
-		syncScope.folders.includes(folder.id)
-	);
 	const allowedProjectIds = new Set(projects
 		.filter(project =>
-			(syncScope.mode === "all" || syncScope.projects.includes(project.id) ||
+			(syncAllowsProject(project.id) ||
 				allowedFolders.some(folder => folder.projectId === project.id) ||
 				allowedMemories.some(memory => memory.projectId === project.id)) &&
 			(credentialAllowsProject(credentialScope, project.id) ||
@@ -797,7 +821,7 @@ async function updateSyncPreferences(request, env, user) {
 		`).bind(
 			user.id,
 			enabled ? 1 : 0,
-			JSON.stringify(enabled ? normalizedScope : { version: 1, mode: "selected", projects: [], folders: [], memories: [] }),
+			JSON.stringify(enabled ? normalizedScope : { version: 1, mode: "all", projects: [], folders: [], memories: [] }),
 			enabled ? consentVersion.trim() : null,
 			enabled ? now : null,
 			now
