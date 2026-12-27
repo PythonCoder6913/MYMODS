@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Cloud, RefreshCw, ShieldCheck, CloudOff } from "lucide-react";
 import { cloudFetch } from "./cloud/supabaseClient";
 import { projectRepository } from "./storage/projectRepository";
@@ -16,7 +16,6 @@ export default function CloudWorkspaceSyncPanel({ projects = [], memories = [] }
 	const [error, setError] = useState("");
 	const [message, setMessage] = useState("");
 	const [snapshot, setSnapshot] = useState(null);
-	const syncInFlight = useRef(false);
 
 	const scope = useMemo(() => ({
 		version: 1,
@@ -105,6 +104,7 @@ export default function CloudWorkspaceSyncPanel({ projects = [], memories = [] }
 				body: JSON.stringify({ enabled: true, scope, consentVersion: CONSENT_VERSION })
 			});
 			setEnabled(true);
+			window.dispatchEvent(new Event("pmm:cloud-sync-preferences-changed"));
 			const result = await uploadSnapshot();
 			setMessage("Cloud Sync enabled. Your selected data is now available to authorized connections.");
 			setConsentChecked(false);
@@ -124,6 +124,7 @@ export default function CloudWorkspaceSyncPanel({ projects = [], memories = [] }
 				method: "POST",
 				body: JSON.stringify({ enabled: true, scope, consentVersion: CONSENT_VERSION })
 			});
+			window.dispatchEvent(new Event("pmm:cloud-sync-preferences-changed"));
 			const result = await uploadSnapshot();
 			setMessage("Workspace snapshot updated.");
 		} catch (syncError) {
@@ -143,6 +144,7 @@ export default function CloudWorkspaceSyncPanel({ projects = [], memories = [] }
 				body: JSON.stringify({ enabled: false, scope: null, consentVersion: null })
 			});
 			setEnabled(false);
+			window.dispatchEvent(new Event("pmm:cloud-sync-preferences-changed"));
 			setSnapshot(null);
 			setMessage("Cloud Sync disabled. The Cloud snapshot has been deleted.");
 		} catch (syncError) {
@@ -151,36 +153,6 @@ export default function CloudWorkspaceSyncPanel({ projects = [], memories = [] }
 			setBusy(false);
 		}
 	}
-
-	useEffect(() => {
-		if (!enabled) return undefined;
-		let timer = null;
-		let disposed = false;
-		const scheduleSync = () => {
-			if (timer) clearTimeout(timer);
-			timer = setTimeout(async () => {
-				if (disposed || syncInFlight.current) return;
-				syncInFlight.current = true;
-				setBusy(true);
-				try {
-					await uploadSnapshot();
-					setError("");
-					setMessage("Workspace changes synchronized automatically.");
-				} catch (syncError) {
-					setError(syncError.message || "Automatic Cloud Sync failed.");
-				} finally {
-					syncInFlight.current = false;
-					setBusy(false);
-				}
-			}, 1200);
-		};
-		window.addEventListener("pmm:workspace-changed", scheduleSync);
-		return () => {
-			disposed = true;
-			if (timer) clearTimeout(timer);
-			window.removeEventListener("pmm:workspace-changed", scheduleSync);
-		};
-	}, [enabled, scope]);
 
 	return (
 		<section className="connection-bridge-panel cloud-workspace-sync-panel">
