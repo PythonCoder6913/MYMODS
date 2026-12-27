@@ -246,13 +246,13 @@ export default function CloudPairingPanel({ projects = [], memories = [] }) {
             </>
           )}
           <button className="secondary-button" type="button" onClick={resetPairing}>Close pairing details</button>
-          <p className="connection-note">The client must POST the copied ID and code to the exchange endpoint. The returned Bearer credential is shown only once. Never paste it into public chats or commit it to source control.</p>
+          <p className="connection-note">{issuedCredential ? "The credential is held only in this page session and is not saved to Local Storage. Closing the pairing details clears it from the interface." : "Either let the client POST the copied ID and code to the exchange endpoint, or issue the credential here and copy the prepared setup. The returned Bearer credential is shown only once."} Never paste credentials into public chats or commit them to source control.</p>
         </div>
       )}
 
       {error && <p className="connection-form-error" role="alert">{error}</p>}
       {message && <p className="connection-note" role="status">{message}</p>}
-      <p className="connection-note"><ShieldCheck size={15} /> Pairing metadata is stored in Cloudflare D1. The pairing code is shown only in this browser response; PMM stores its hash in D1. Raw credentials are never stored in this browser or shown again after this panel is closed.</p>
+      <p className="connection-note"><ShieldCheck size={15} /> Pairing metadata is stored in Cloudflare D1. The pairing code is shown only in this browser response; PMM stores its hash in D1. Raw credentials are not saved to Local Storage or D1. If issued here, a credential remains in page memory only until the pairing panel is closed.</p>
     </section>
   );
 }
