@@ -650,7 +650,7 @@ function searchWorkspaceMemories(workspace, query, limit = 5) {
 	return workspace.memories
 		.map(memory => {
 			const text = [memory.title, memory.description, memory.content].join(" ").toLowerCase();
-			const terms = normalized.split(/\\s+/).filter(Boolean);
+			const terms = normalized.split(/\s+/).filter(Boolean);
 			const score = terms.reduce((total, term) => total + (text.includes(term) ? 1 : 0), 0);
 			return { memory, score };
 		})
@@ -813,7 +813,9 @@ async function handleMcp(request, env) {
 		});
 	}
 	if (message.method === "ping") return mcpResult(message.id, {});
-	if (message.method === "tools/list") return mcpResult(message.id, { tools: MEMORY_TOOLS });
+	if (message.method === "tools/list") return mcpResult(message.id, {
+		tools: auth.credential.permissions.includes("read") ? MEMORY_TOOLS : []
+	});
 	if (message.method === "tools/call") {
 		const name = message.params?.name;
 		const args = message.params?.arguments || {};
