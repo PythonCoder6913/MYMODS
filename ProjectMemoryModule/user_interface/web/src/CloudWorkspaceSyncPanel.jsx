@@ -58,7 +58,8 @@ export default function CloudWorkspaceSyncPanel({ projects = [], memories = [] }
 		]);
 		return {
 			projects: allProjects.filter(project => selectedProjectIds.has(project.id)),
-			folders: allFolders.filter(folder => selectedProjectIds.has(folder.projectId)),
+			folders: allFolders.filter(folder => selectedProjectIds.has(folder.projectId) &&
+			(scope.projects.includes(folder.projectId) || selectedMemories.some(memory => memory.folderId === folder.id))),
 			memories: selectedMemories
 		};
 	}
@@ -159,20 +160,20 @@ export default function CloudWorkspaceSyncPanel({ projects = [], memories = [] }
 			<div className="cloud-pairing-scope">
 				<strong>Data allowed in Cloud</strong>
 				<div className="connection-scope-options">
-					<label><input type="radio" checked={mode === "all"} onChange={() => setMode("all")} /> Entire workspace</label>
-					<label><input type="radio" checked={mode === "selected"} onChange={() => setMode("selected")} /> Selected Projects / Memories</label>
+					<label><input type="radio" checked={mode === "all"} disabled={enabled} onChange={() => setMode("all")} /> Entire workspace</label>
+					<label><input type="radio" checked={mode === "selected"} disabled={enabled} onChange={() => setMode("selected")} /> Selected Projects / Memories</label>
 				</div>
 				{mode === "selected" && (
 					<div className="connection-choice-list">
 						{projects.map(project => (
 							<label key={project.id}>
-								<input type="checkbox" checked={projectIds.includes(project.id)} onChange={() => toggleId(project.id, projectIds, setProjectIds)} />
+								<input type="checkbox" checked={projectIds.includes(project.id)} disabled={enabled} onChange={() => toggleId(project.id, projectIds, setProjectIds)} />
 								<span><strong>{project.name}</strong><small>Include this Project and its Memories</small></span>
 							</label>
 						))}
 						{memories.map(memory => (
 							<label key={memory.id}>
-								<input type="checkbox" checked={memoryIds.includes(memory.id)} onChange={() => toggleId(memory.id, memoryIds, setMemoryIds)} />
+								<input type="checkbox" checked={memoryIds.includes(memory.id)} disabled={enabled} onChange={() => toggleId(memory.id, memoryIds, setMemoryIds)} />
 								<span><strong>{memory.title || "Untitled Memory"}</strong><small>Individual Memory</small></span>
 							</label>
 						))}
