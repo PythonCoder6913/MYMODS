@@ -56,6 +56,7 @@ export default function CloudAutoSyncService() {
 				if (disposed) return;
 				enabled = Boolean(result.preferences?.enabled);
 				scope = result.preferences?.scope || null;
+				if (enabled) scheduleSync();
 			} catch {
 				enabled = false;
 				scope = null;
