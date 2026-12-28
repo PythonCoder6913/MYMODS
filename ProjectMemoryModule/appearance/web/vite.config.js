@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 
@@ -5,4 +6,9 @@ import { defineConfig } from 'vite'
 export default defineConfig({
   base: process.env.GITHUB_ACTIONS === 'true' ? '/MYMODS/' : '/',
   plugins: [react()],
+  resolve: {
+    alias: {
+      '@supabase/supabase-js': fileURLToPath(import.meta.resolve('@supabase/supabase-js')),
+    },
+  },
 })
