@@ -3,9 +3,9 @@ import {
 	Bot, Plug, Plus, Search, ArrowLeft, Pencil, Trash2, ShieldCheck,
 	Globe, Server, CircleHelp, KeyRound, Copy, RefreshCw
 } from "lucide-react";
-import { projectRepository } from "./storage/projectRepository";
-import { memoryRepository } from "./storage/memoryRepository";
-import { getAllConnections, saveConnection, removeConnection } from "./storage/connectionRepository";
+import { projectRepository } from "../../../storage/web/projectRepository";
+import { memoryRepository } from "../../../storage/web/memoryRepository";
+import { getAllConnections, saveConnection, removeConnection } from "../../../connection/web/connectionRepository";
 import "./ConnectionsPage.css";
 import CloudPairingPanel from "./CloudPairingPanel";
 import CredentialManagementPanel from "./CredentialManagementPanel";

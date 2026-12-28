@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { CheckCircle2, Copy, KeyRound, ShieldCheck } from "lucide-react";
-import { cloudConfig } from "./cloud/cloudConfig";
-import { cloudFetch } from "./cloud/supabaseClient";
+import { cloudConfig } from "../../../connection/web/cloud/cloudConfig";
+import { cloudFetch } from "../../../connection/web/cloud/supabaseClient";
 import { memoryRepository } from "./storage/memoryRepository";
 
 export default function CloudPairingPanel({ projects = [], memories = [] }) {

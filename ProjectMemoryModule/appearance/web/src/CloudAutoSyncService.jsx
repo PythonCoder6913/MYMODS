@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { cloudFetch } from "./cloud/supabaseClient";
+import { cloudFetch } from "../../../connection/web/cloud/supabaseClient";
 import { projectRepository } from "./storage/projectRepository";
 import { memoryRepository } from "./storage/memoryRepository";
 

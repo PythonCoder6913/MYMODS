@@ -17,8 +17,8 @@ import {
 	restoreWorkspaceVersion,
 } from "./storage/versionRepository";
 import "./HistoryPage.css";
-import { cloudConfig } from "./cloud/cloudConfig";
-import { cloudFetch } from "./cloud/supabaseClient";
+import { cloudConfig } from "../../../connection/web/cloud/cloudConfig";
+import { cloudFetch } from "../../../connection/web/cloud/supabaseClient";
 
 const FILTERS = [
 	{ id: "all", label: "All activity" },

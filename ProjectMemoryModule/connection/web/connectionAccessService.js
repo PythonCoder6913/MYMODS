@@ -1,6 +1,6 @@
 import { getConnectionById } from "./connectionRepository";
-import { projectRepository } from "./projectRepository";
-import { memoryRepository } from "./memoryRepository";
+import { projectRepository } from "../../storage/web/projectRepository";
+import { memoryRepository } from "../../storage/web/memoryRepository";
 
 function normalizeText(value) {
 	return String(value || "")

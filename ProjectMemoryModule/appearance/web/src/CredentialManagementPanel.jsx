@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { KeyRound, RefreshCw, ShieldCheck, ShieldOff } from "lucide-react";
-import { cloudConfig } from "./cloud/cloudConfig";
-import { cloudFetch } from "./cloud/supabaseClient";
+import { cloudConfig } from "../../../connection/web/cloud/cloudConfig";
+import { cloudFetch } from "../../../connection/web/cloud/supabaseClient";
 
 function formatDate(value) {
   if (!value) return "Never";

@@ -1,4 +1,4 @@
-import { handleProviderPrivateStorage } from "./providerPrivateStorage";
+import { handleProviderPrivateStorage } from "../../storage/web/providerPrivateStorage";
 
 const MAX_BODY_SIZE = 25 * 1024 * 1024;
 const ALLOWED_METHODS = new Set(["GET", "POST", "PUT", "PATCH", "DELETE"]);

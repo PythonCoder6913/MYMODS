@@ -30,13 +30,13 @@ import {
 	saveProviderPermissions,
 	saveProviderRecord,
 } from "./storage/providerRegistry";
-import { inspectProviderArchive } from "./storage/providerPackageInstaller";
-import { createRestProviderPackage } from "./storage/restProviderAdapter";
-import { createJavaScriptProviderRuntime } from "./storage/providerRuntime";
-import { createProviderPermissionHandlers } from "./storage/providerPermissionHandlers";
-import { createOAuthPkceRequest, exchangeOAuthAuthorizationCode, validateAuthenticationManifest, validateManualAuthenticationInput } from "./storage/providerAuthentication";
-import { createWorkspaceBundle } from "./storage/workspaceBundle";
-import { restoreWorkspaceBundle, validateWorkspaceBundle } from "./storage/workspaceRestore";
+import { inspectProviderArchive } from "../../../connection/web/providerPackageInstaller";
+import { createRestProviderPackage } from "../../../connection/web/restProviderAdapter";
+import { createJavaScriptProviderRuntime } from "../../../connection/web/providerRuntime";
+import { createProviderPermissionHandlers } from "../../../connection/web/providerPermissionHandlers";
+import { createOAuthPkceRequest, exchangeOAuthAuthorizationCode, validateAuthenticationManifest, validateManualAuthenticationInput } from "../../../connection/web/providerAuthentication";
+import { createWorkspaceBundle } from "../../../storage/web/workspaceBundle";
+import { restoreWorkspaceBundle, validateWorkspaceBundle } from "../../../storage/web/workspaceRestore";
 import "./ProviderManagerPanel.css";
 
 const sharedProviderRuntimeInstances = new Map();

@@ -27,9 +27,9 @@ import {
 	X,
 } from "lucide-react";
 import "./App.css";
-import { projectRepository } from "./storage/projectRepository";
+import { projectRepository } from "../../../storage/web/projectRepository";
 import CloudAutoSyncService from "./CloudAutoSyncService";
-import { getLocalStorageOverview } from "./storage/storageProvider";
+import { getLocalStorageOverview } from "../../../storage/web/storageProvider";
 import {
 	initializeGlobalHistory,
 	getGlobalHistory,
@@ -38,7 +38,7 @@ import {
 	getCheckpointInterval,
 	setCheckpointInterval,
 	deleteAllHistory,
-} from "./storage/versionRepository";
+} from "../../../storage/web/versionRepository";
 
 function App() {
 	const [page, setPage] = useState("Dashboard");

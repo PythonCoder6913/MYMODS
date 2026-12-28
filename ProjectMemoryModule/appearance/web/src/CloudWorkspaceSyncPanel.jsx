@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Cloud, RefreshCw, ShieldCheck, CloudOff } from "lucide-react";
-import { cloudFetch } from "./cloud/supabaseClient";
+import { cloudFetch } from "../../../connection/web/cloud/supabaseClient";
 import { projectRepository } from "./storage/projectRepository";
 import { memoryRepository } from "./storage/memoryRepository";
 

@@ -12,7 +12,7 @@ import {
 	X,
 	Save,
 } from "lucide-react";
-import { memoryRepository } from "./storage/memoryRepository";
+import { memoryRepository } from "../../../storage/web/memoryRepository";
 import StorageEditor from "./storage/StorageEditor";
 
 export default function MemoryPage({

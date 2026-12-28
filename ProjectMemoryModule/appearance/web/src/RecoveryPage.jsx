@@ -7,7 +7,7 @@ import {
 	RotateCcw,
 	RefreshCw,
 } from "lucide-react";
-import { recoveryRepository } from "./storage/recoveryRepository";
+import { recoveryRepository } from "../../../storage/web/recoveryRepository";
 
 export default function RecoveryPage({ onProjectRestored }) {
 	const [archives, setArchives] = useState([]);

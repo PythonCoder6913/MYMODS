@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { cloudConfig } from "./cloud/cloudConfig";
-import { getSupabaseClient } from "./cloud/supabaseClient";
+import { cloudConfig } from "../../../connection/web/cloud/cloudConfig";
+import { getSupabaseClient } from "../../../connection/web/cloud/supabaseClient";
 
 export default function CloudAccountPage() {
 	const [client] = useState(() => getSupabaseClient());
