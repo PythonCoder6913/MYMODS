@@ -113,6 +113,7 @@ export default function ConnectionsPage() {
 		setForm({
 			...EMPTY_FORM,
 			name: item?.name || "",
+			description: item?.description || "",
 			category: item?.category || "ai",
 			source: item ? "builtin" : "custom",
 			catalogId: item?.id || "",
@@ -259,7 +260,7 @@ export default function ConnectionsPage() {
 
 	const visibleConnections = connections.filter((connection) => {
 		const query = search.trim().toLowerCase();
-		return !query || [connection.name, connection.protocol, connection.category].join(" ").toLowerCase().includes(query);
+		return !query || [connection.name, connection.description, connection.protocol, connection.category].join(" ").toLowerCase().includes(query);
 	});
 
 	if (view === "editor") {
@@ -403,7 +404,7 @@ export default function ConnectionsPage() {
 					<div className="connection-section-heading"><h2>Saved connections</h2><p>These are saved local configurations, not active remote sessions.</p></div>
 					{visibleConnections.length === 0 ? <div className="connection-empty"><Plug size={28} /><strong>No saved connections yet</strong><span>Choose a built-in setup profile or add a custom connection.</span><button className="primary-button" onClick={() => setView("catalog")}>Browse catalog</button></div> : (
 						<div className="connection-saved-list">
-							{visibleConnections.map((connection) => <article className="connection-saved-card" key={connection.id}><div className="connection-card-icon"><Server size={20} /></div><div className="connection-saved-main"><strong>{connection.name}</strong><span>{connection.category === "ai" ? "AI client" : "External service"} · {connection.protocol.toUpperCase()} · {connection.scopeMode === "all" ? "Entire workspace" : connection.scopeMode === "projects" ? connection.projectIds.length + " Projects" : connection.memoryIds.length + " Memories"}</span><small><span className="connection-status-dot" /> Configuration saved · Not connected</small></div><div className="connection-saved-actions"><button title="Edit configuration" onClick={() => startEdit(connection)}><Pencil size={16} /></button><button title="Remove configuration" onClick={() => handleRemove(connection)}><Trash2 size={16} /></button></div></article>)}
+							{visibleConnections.map((connection) => <article className="connection-saved-card" key={connection.id}><div className="connection-card-icon"><Server size={20} /></div><div className="connection-saved-main"><strong>{connection.name}</strong><span>{connection.category === "ai" ? "AI client" : "External service"} · {connection.protocol.toUpperCase()} · {connection.scopeMode === "all" ? "Entire workspace" : connection.scopeMode === "projects" ? "Selected project" : connection.scopeMode === "folders" ? "Selected folder" : "Selected memory"}</span><small><span className="connection-status-dot" /> Configuration saved · Not connected</small></div><div className="connection-saved-actions"><button title="Edit configuration" onClick={() => startEdit(connection)}><Pencil size={16} /></button><button title="Remove configuration" onClick={() => handleRemove(connection)}><Trash2 size={16} /></button></div></article>)}
 						</div>
 					)}
 				</>
