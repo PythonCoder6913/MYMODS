@@ -7,6 +7,22 @@ import { defineConfig } from 'vite'
 export default defineConfig({
   base: process.env.GITHUB_ACTIONS === 'true' ? '/MYMODS/' : '/',
   plugins: [react()],
+  build: {
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            {
+              name: 'vendor',
+              test: /node_modules[\\/]/,
+              maxSize: 300 * 1024,
+              priority: 10,
+            },
+          ],
+        },
+      },
+    },
+  },
   resolve: {
     alias: {
       '@supabase/supabase-js': fileURLToPath(import.meta.resolve('@supabase/supabase-js')),

@@ -42,7 +42,7 @@ export default function CredentialManagementPanel() {
   }, []);
 
   useEffect(() => {
-    void Promise.resolve().then(loadCredentials);
+    loadCredentials();
   }, [loadCredentials]);
 
   const visibleCredentials = credentials.filter(isVisibleCredential);

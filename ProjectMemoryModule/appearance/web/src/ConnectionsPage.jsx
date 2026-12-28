@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import {
 	Bot, Plug, Plus, Search, ArrowLeft, Pencil, Trash2, ShieldCheck,
-	Globe, Server, KeyRound, Copy, RefreshCw
+	Globe, Server, CircleHelp, KeyRound, Copy, RefreshCw
 } from "lucide-react";
 import { projectRepository } from "../../../storage/web/projectRepository";
 import { memoryRepository } from "../../../storage/web/memoryRepository";
@@ -140,6 +140,12 @@ export default function ConnectionsPage() {
 		setForm((current) => ({ ...current, [key]: value }));
 	}
 
+	function toggleScopeItem(key, id) {
+		setForm((current) => {
+			const values = current[key] || [];
+			return { ...current, [key]: values.includes(id) ? values.filter((item) => item !== id) : [...values, id] };
+		});
+	}
 
 	async function handleSave(event) {
 		event.preventDefault();
