@@ -1,0 +1,46 @@
+{
+  "projects": [
+    {
+      "id": "8f3a65d4-fb0d-44d1-bd18-9b66a1f4e803",
+      "name": "Hello",
+      "description": "",
+      "createdAt": "2026-12-16T14:23:35.674Z",
+      "updatedAt": "2026-12-16T14:23:35.674Z"
+    }
+  ],
+  "folders": [
+    {
+      "id": "cef78ee7-80d7-4b92-a6e1-08814e119a3b",
+      "projectId": "8f3a65d4-fb0d-44d1-bd18-9b66a1f4e803",
+      "name": "Hello",
+      "createdAt": "2026-12-16T14:24:01.841Z",
+      "updatedAt": "2026-12-16T14:24:01.841Z"
+    }
+  ],
+  "memories": [
+    {
+      "id": "e4fda85b-1277-442d-a29f-710b11e540d2",
+      "projectId": "8f3a65d4-fb0d-44d1-bd18-9b66a1f4e803",
+      "title": "Hello",
+      "description": "Hellooo",
+      "content": "<p>Hellooooooooooooooooooooooooooooooo</p>",
+      "folderId": "cef78ee7-80d7-4b92-a6e1-08814e119a3b",
+      "createdAt": "2026-12-16T14:24:10.393Z",
+      "updatedAt": "2026-12-16T14:24:17.945Z"
+    }
+  ],
+  "connections": [
+    {
+      "id": "7f0ac708-6c51-48d8-b01b-1d98450d89b8",
+      "name": "ChatGPT",
+      "scopeMode": "all",
+      "projectIds": [],
+      "memoryIds": [],
+      "topK": 5,
+      "permissions": {
+        "read": true
+      },
+      "tokenHash": "9e2163291df00e978833d15050fc1a49fd7f108fbbc752b55501030369b0e394"
+    }
+  ]
+}

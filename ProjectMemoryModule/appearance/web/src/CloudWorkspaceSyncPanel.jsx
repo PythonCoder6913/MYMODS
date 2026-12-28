@@ -152,7 +152,6 @@ export default function CloudWorkspaceSyncPanel({ projects = [], memories = [] }
 				body: JSON.stringify({ enabled: true, scope, consentVersion: CONSENT_VERSION })
 			});
 			window.dispatchEvent(new Event("pmm:cloud-sync-preferences-changed"));
-			const result = await uploadSnapshot();
 			setMessage("Workspace snapshot updated.");
 		} catch (syncError) {
 			setError(syncError.message || "Could not synchronize the workspace.");

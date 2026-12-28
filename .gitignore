@@ -29,3 +29,5 @@ dist/
 
 # Machine-specific ClickSound settings
 ClickSound/settings.json
+.env.local
+.dev.vars
