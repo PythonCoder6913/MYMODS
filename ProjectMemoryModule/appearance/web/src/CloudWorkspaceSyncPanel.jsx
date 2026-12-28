@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { Cloud, RefreshCw, ShieldCheck, CloudOff } from "lucide-react";
 import { cloudFetch } from "../../../connection/web/cloud/supabaseClient";
-import { projectRepository } from "./storage/projectRepository";
-import { memoryRepository } from "./storage/memoryRepository";
+import { projectRepository } from "../../../storage/web/projectRepository";
+import { memoryRepository } from "../../../storage/web/memoryRepository";
 
 const CONSENT_VERSION = "pmm-cloud-sync-v1";
 

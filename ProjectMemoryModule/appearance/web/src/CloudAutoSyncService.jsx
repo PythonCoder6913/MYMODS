@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { cloudFetch } from "../../../connection/web/cloud/supabaseClient";
-import { projectRepository } from "./storage/projectRepository";
-import { memoryRepository } from "./storage/memoryRepository";
+import { projectRepository } from "../../../storage/web/projectRepository";
+import { memoryRepository } from "../../../storage/web/memoryRepository";
 
 function scopeWorkspace(projects, folders, memories, scope) {
 	if (scope?.mode !== "selected") return { projects, folders, memories };
