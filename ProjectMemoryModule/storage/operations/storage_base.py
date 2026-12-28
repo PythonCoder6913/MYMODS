@@ -1,7 +1,7 @@
 from abc import ABC, abstractmethod
 from datetime import datetime
 from anyio import Path
-from storage_data.models import MemoryEntry, MemoryScope
+from storage.data.models import MemoryEntry, MemoryScope
 
 
 class StorageProvider(ABC):

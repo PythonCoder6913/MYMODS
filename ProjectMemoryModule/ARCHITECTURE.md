@@ -1,258 +1,74 @@
-## Source Package Layout
-
-The source tree has exactly three responsibility-based packages. Together, they contain the responsibilities previously described as PMM Core:
-
-- `storage_data/`: memory models, version models, and version-history persistence.
-- `storage_operations/`: provider contracts and implementations, CRUD/recovery behavior, and versioning logic.
-- `settings_connection_and_more/`: integration and coordination components, with room for future settings and AI connection adapters (SDK, MCP, API).
-
-Runtime memory data stays outside the source tree in the configured storage root.
-
----
-
 # PMM Architecture
 
-## 1. Architectural Overview
+## Responsibility boundaries
 
-Project Memory Module (PMM) follows a modular, layered architecture.
+The PMM source tree has exactly three primary responsibility folders:
 
-Its primary objective is to separate memory management logic from user interfaces, external integrations, and storage implementations.
+    ProjectMemoryModule/
+    |-- storage/       persistence, data models, versioning, recovery
+    |-- connection/    external clients, MCP, REST, cloud connectivity
+    |-- appearance/    web, desktop, extension and other user interfaces
+    |-- tests/         cross-module automated tests
+    |-- README.md
+    |-- ARCHITECTURE.md
+    `-- pyproject.toml
 
-### High-level structure
+Files that do not implement one of the three runtime responsibilities, such as shared tests, documentation, and common project configuration, remain at the module root. .gitkeep files preserve intentional empty extension points for future PMM capabilities.
 
-```text
-                 External Applications
-                    AI / User Apps
-                          |
-                  Integration Layer
-                   SDK / MCP / API
-                          |
-                       PMM API
-                          |
-                       PMM Core
-                          |
-              Storage Provider Interface
-                          |
-          +---------------+---------------+
-          |               |               |
-     Local Storage   Cloud Storage   Custom Storage
-```
+### storage/
 
-Desktop and Web interfaces communicate with PMM through defined interfaces rather than directly modifying Core internals.
+Owns memory data models, persistence contracts and implementations, version-history storage, transaction logs, and recovery coordination. Storage providers may be local, cloud-backed, or custom. Runtime user data stays outside the source tree in a separately configured storage root.
 
-## 2. Core Components
+### connection/
 
-### 2.1. PMM Core
+Owns protocol and integration boundaries for external applications and AI clients. cloud-gateway/ provides the hosted connection path; mcp-bridge/ remains a local/developer integration tool. Connection code must delegate data access to storage interfaces rather than own memory persistence.
 
-The central component responsible for memory operations.
+### appearance/
 
-Responsibilities:
-- Create, read, update, and delete memory entries.
-- Manage memory metadata.
-- Manage version history.
-- Maintain relationships between entries.
-- Enforce memory scope boundaries.
-- Coordinate storage operations.
+Owns presentation: web pages, components, styling, static assets, and future desktop or browser-extension interfaces. UI code should call storage and connection services through explicit module interfaces, not duplicate their responsibilities.
 
-The Core must not make autonomous decisions about memory relevance or importance.
+## Architectural principles
 
-### 2.2. PMM API
+- **Separation of concerns:** persistence, external connectivity, and presentation remain independent.
+- **Provider independence:** changing a storage provider should not require rewriting connection protocols or UI.
+- **Explicit operations:** PMM performs operations requested by an authorized user or application.
+- **Data integrity:** writes, migrations, recovery, and versioning must protect against corruption and accidental overwrite.
+- **Extensibility:** new providers, integrations, and interfaces should fit within the corresponding responsibility folder.
 
-Provides a standardized interface for external components.
+## Data flow
 
-Potential operations:
-- `create_memory`
-- `read_memory`
-- `update_memory`
-- `delete_memory`
-- `list_memories`
-- `get_versions`
-- `restore_version`
+1. A user-facing interface or authorized external client issues a request.
+2. The connection boundary authenticates the client and validates permission and scope when the request comes from an external integration.
+3. The request is passed to storage interfaces.
+4. Storage performs the operation and maintains integrity/version history as configured.
+5. The result is returned to the requesting interface or client.
 
-The API must validate requests and enforce permissions before executing operations.
+## Storage provider migration
 
-### 2.3. Storage Provider Interface
+Changing providers is a migration, not an ongoing synchronization process. Validate the destination, copy relevant data and version history, verify integrity, and switch only after successful verification. Preserve the original data if migration fails. Never delete the previous provider's data before a successful switch.
 
-Defines a common contract for storage implementations.
+## Production connectivity: Cloud Gateway
 
-Each provider must implement the operations required by PMM Core.
+The Local MCP Bridge is a local/developer integration tool, not the production onboarding path. Ordinary users should not need a terminal, Codespaces, one-time sync keys, or manual bearer-token distribution.
 
-The Core should not depend on provider-specific implementation details.
+Hosted AI services cannot read browser IndexedDB or a device's localhost endpoint. Remote MCP access therefore requires an explicitly authorized data source reachable by the Cloud Gateway:
 
-### 2.4. Integration Layer
+- **Local-only:** data remains on the device; integrations require a compatible local client/relay.
+- **Cloud-backed:** PMM uses a cloud provider as its active storage provider.
+- **Encrypted cloud replica:** the user explicitly enables a synchronized cloud copy for remote integrations. This is a separate transfer and retention decision, never an implicit side effect of connecting an AI client.
 
-Connects PMM to external AI applications.
+Never silently upload local memories merely because a user presses Connect.
 
-Potential integration methods:
-- REST API
-- Model Context Protocol (MCP)
-- Software Development Kit (SDK)
+### Security requirements
 
-Integrations must only perform operations permitted by the application's granted permissions.
-
-### 2.5. User Interfaces
-
-PMM will provide two primary interfaces:
-
-- Desktop application for Windows.
-- Web application accessible through a browser.
-
-Both interfaces should use the same underlying PMM functionality.
-
-## 3. Architectural Principles
-
-### Modularity
-
-Each component should have clearly defined responsibilities and interfaces.
-
-### Separation of Concerns
-
-Storage, memory logic, integrations, and presentation must remain independent.
-
-### Provider Independence
-
-Changing storage providers should not require rewriting PMM Core.
-
-### Explicit Operations
-
-PMM only performs operations explicitly requested by an authorized user or application.
-
-### Data Integrity
-
-Operations must protect stored data against corruption, incomplete migration, and accidental overwrites.
-
-### Extensibility
-
-New storage providers, interfaces, and integrations should be addable without redesigning the entire system.
-
-## 4. Data Flow
-
-A typical memory creation request follows this sequence:
-
-1. An authorized application sends a creation request.
-2. PMM API validates the request.
-3. Permissions and project scope are checked.
-4. PMM Core processes the operation.
-5. The Storage Provider Interface routes the operation to the selected provider.
-6. The provider stores the data.
-7. PMM returns the operation result.
-
-Reading, updating, deleting, and version operations follow their respective workflows.
-
-## 5. Storage Provider Migration
-
-Changing a provider must be treated as a migration, not an ongoing synchronization process.
-
-The migration process must:
-
-1. Validate the destination provider.
-2. Copy relevant data and version history.
-3. Verify integrity.
-4. Switch providers only after successful verification.
-5. Preserve the original data if migration fails.
-6. Ask the user whether to retain a backup at the previous provider.
-
-The previous provider's data must never be deleted before a successful migration and provider switch.
-
-## 6. Unresolved Technical Decisions
-
-The following decisions require further design:
-
-- Programming language for PMM Core.
-- API transport and protocol details.
-- Internal module boundaries.
-- Storage provider interface specification.
-- JSON metadata schema.
-- Markdown entry format
-
----
-
-## 7. Production Connectivity: PMM Cloud Gateway
-
-The Local MCP Bridge is a development and local-client integration tool. It is not the production onboarding path and must never require ordinary users to open a terminal, run Codespaces, copy a one-time sync key, or manually distribute bearer tokens.
-
-### 7.1. Target architecture
-
-```text
-PMM Web / Desktop
-       |
-       | authenticated user session
-       v
-PMM Cloud API
-  - user authentication
-  - device / client pairing
-  - connection lifecycle
-  - credential issuance and revocation
-       |
-       v
-PMM Cloud Gateway
-  - MCP / REST protocol endpoints
-  - per-connection authorization
-  - project and memory scope enforcement
-       |
-       v
-User-authorized PMM data source
-  - cloud-backed PMM storage, or
-  - explicitly enabled encrypted cloud replica
-```
-
-The Local MCP Bridge remains a separate developer/local mode. It must be labelled as such in the UI and documentation.
-
-### 7.2. Zero-manual-credential onboarding
-
-1. The user signs in to PMM.
-2. The user selects an AI client or integration and presses Connect.
-3. PMM creates a short-lived pairing session bound to the authenticated user, selected connection, requested permissions, and memory scope.
-4. The user completes the client authorization flow where supported.
-5. The backend exchanges the pairing proof for a connection-specific credential.
-6. PMM stores only a hash of revocable server-side credentials where feasible. Raw credentials are delivered only through the authorized client handoff and are never displayed as setup instructions.
-7. Revocation, expiration, permission changes, and scope changes invalidate the relevant credential.
-
-One-time pairing codes are machine-generated, short-lived, single-use, and exchanged automatically. They are not secrets users need to retrieve from a terminal.
-
-### 7.3. Data availability requirement
-
-A hosted AI service cannot read a user's browser IndexedDB or a device's `127.0.0.1` endpoint. Therefore, hosted MCP access requires an explicitly authorized data source reachable by the Cloud Gateway.
-
-Supported product modes should be kept distinct:
-
-- **Local-only:** data remains on the user's device; integrations require a compatible local client/relay while the device is available.
-- **Cloud-backed:** PMM uses a cloud storage provider as the active storage provider.
-- **Encrypted cloud replica:** the user explicitly enables a synchronized cloud copy for remote integrations. This is a separate data-transfer and retention decision, not an implicit side effect of connecting an AI client.
-
-Do not silently upload local memories merely because a user presses Connect.
-
-### 7.4. Security requirements
-
-- Authenticate users before creating or managing connections.
-- Bind pairing sessions to a user, connection, requested scope, and expiry.
-- Use cryptographically random, short-lived, single-use pairing secrets.
-- Store credential hashes rather than reusable plaintext credentials whenever possible.
+- Authenticate users before connection management.
+- Bind pairing sessions to user, connection, requested scope, and expiry.
+- Use short-lived, single-use, cryptographically random pairing secrets.
+- Store credential hashes rather than reusable plaintext credentials whenever feasible.
 - Issue separate credentials per client connection.
-- Enforce Read / Change permissions and project or memory scope on every request.
-- Support immediate revocation and credential rotation.
-- Rate-limit pairing and authentication endpoints.
-- Never put sync secrets, access tokens, or pairing secrets in URLs, logs, analytics, or client-visible error messages.
-- Require HTTPS for all hosted endpoints.
-- Keep local Bridge credentials and Cloud Gateway credentials separate.
+- Enforce permission and project/memory scope on every request.
+- Support immediate revocation and rotation; rate-limit pairing and authentication.
+- Never place secrets in URLs, logs, analytics, or client-visible errors.
+- Require HTTPS for hosted endpoints and keep local and cloud credentials separate.
 
-### 7.5. Implementation sequence
-
-1. Define authentication and account/session contracts.
-2. Define pairing-session and connection-credential data models.
-3. Implement Cloud API pairing, credential issuance, and revocation.
-4. Implement hosted MCP Gateway with the existing PMM tool contracts.
-5. Connect the Gateway to an explicitly selected cloud-backed or encrypted-replica data source.
-6. Replace the ordinary-user Local MCP Bridge setup panel with a guided Connect flow.
-7. Keep Local Bridge available under developer/local integration settings.
-
-### 7.6. Decisions that must precede production deployment
-
-- Identity provider and account model.
-- Cloud hosting and database provider.
-- Whether cloud-backed storage or encrypted replica is the first supported remote data mode.
-- Key management and encryption-at-rest design.
-- Data residency, retention, export, and deletion behavior.
-
-Until these decisions and security controls are implemented, the Cloud Gateway must not be presented as production-ready.
-
+The Cloud Gateway must not be described as production-ready until identity, key management, data source authorization, retention, data residency, export, and deletion requirements are implemented and reviewed.

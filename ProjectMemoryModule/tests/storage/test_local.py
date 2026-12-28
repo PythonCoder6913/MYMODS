@@ -2,8 +2,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from storage_data.models import MemoryEntry, MemoryScope
-from storage_operations.local_storage import LocalStorage
+from storage.data.models import MemoryEntry, MemoryScope
+from storage.operations.local_storage import LocalStorage
 
 
 class TestLocalStorage(unittest.TestCase):

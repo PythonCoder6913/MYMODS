@@ -1,7 +1,7 @@
 
 import unittest
 
-from storage_data.models import (
+from storage.data.models import (
     MemoryEntry,
     MemoryScope,
     MemoryRelationship,

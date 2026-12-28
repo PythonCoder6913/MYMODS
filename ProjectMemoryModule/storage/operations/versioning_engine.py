@@ -2,12 +2,12 @@
 import hashlib
 from difflib import SequenceMatcher
 
-from storage_data.version_models import (
+from storage.data.version_models import (
     DeltaOperation,
     MemoryDelta,
     VersionRecord,
 )
-from storage_data.version_repository import VersionRepository
+from storage.data.version_repository import VersionRepository
 
 
 class VersioningEngine:

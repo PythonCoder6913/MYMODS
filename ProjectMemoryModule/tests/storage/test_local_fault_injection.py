@@ -7,9 +7,9 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest.mock import patch
 
-import storage_operations.local_storage as local_module
-from storage_data.models import MemoryEntry, MemoryScope
-from storage_operations.local_storage import LocalStorage
+import storage.operations.local_storage as local_module
+from storage.data.models import MemoryEntry, MemoryScope
+from storage.operations.local_storage import LocalStorage
 
 
 class TestLocalStorageFaultInjection(unittest.TestCase):

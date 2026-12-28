@@ -1,50 +1,39 @@
-## Source Package Layout
-
-PMM source code is grouped into three top-level packages:
-
-- `storage_data/`: memory and version data models, plus version-history persistence.
-- `storage_operations/`: storage provider contracts and implementations, recovery, and versioning operations.
-- `settings_connection_and_more/`: integration and coordination components. Future settings and AI connection adapters (such as SDK, MCP, and API interfaces) belong here.
-
-Actual memory files remain in the runtime storage root configured by the application. They are not stored inside these source-code packages. These three packages are the complete source-code layout; there is no separate `pmm_core` package.
-
----
-
 # Project Memory Module (PMM)
 
-**Project Memory Module** is a modular, reusable storage system designed for AI applications.
+Project Memory Module (PMM) is a modular memory storage system for AI applications. It provides structured memory storage and management while leaving decisions about memory content and relevance to the user or integrating application.
 
-PMM provides structured memory storage and management while leaving all decisions about memory content and relevance to the user or integrating AI application.
+## Repository structure
 
-## 1. Core Philosophy
+PMM source code is organized by three responsibility boundaries:
 
-PMM is a storage system, not an autonomous memory agent.
+- **storage/**: memory models, local and cloud data providers, persistence, version history, transactions, and recovery.
+- **connection/**: integrations and protocols used by AI clients and external services, including the Cloud Gateway and Local MCP Bridge.
+- **appearance/**: user-facing interfaces and presentation assets, beginning with the web application.
 
-Its responsibilities are limited to:
-- Storing data.
-- Reading data.
-- Creating, updating, and deleting entries.
-- Managing version history.
-- Maintaining optional relationships between entries.
-- Managing storage providers.
+Shared tests, documentation, and repository-wide configuration stay at the ProjectMemoryModule root because they are not runtime responsibilities of any one module. Empty directories containing .gitkeep are intentional extension points.
 
-PMM must not autonomously interpret, classify, rank, summarize, or determine the importance of stored information.
+Runtime memory data remains in the storage root configured by the application. It must not be placed inside these source folders.
 
-The user or integrating application controls all memory decisions.
+## Core philosophy
 
-## 2. Memory Scopes
+PMM is a storage system, not an autonomous memory agent. It stores, reads, creates, updates, deletes, versions, and maintains optional relationships between entries. It must not autonomously interpret, classify, rank, summarize, or determine the importance of stored information. The user or integrating application controls memory decisions.
 
-PMM supports two primary memory scopes:
+## Memory scopes
 
-- **Global Memory:** Shared across authorized applications.
-- **Project Memory:** Isolated memory belonging to a specific project.
+- **Global Memory** is shared across authorized applications.
+- **Project Memory** is isolated to a specific project with a stable, unique Project ID. A project's editable name does not determine its identity.
 
 Applications may also maintain application-specific memory in their own storage.
 
-Each project has a stable, unique Project ID. Its name is editable metadata and does not determine its identity.
+## Data format
 
-## 3. Data Format
+PMM uses JSON for metadata, indexes, and structured records, and Markdown for human-readable memory content where applicable.
 
-PMM uses a hybrid JSON and Markdown structure:
+## Development
 
-- **JSON:** Metadata, indexes, settings, and structured
+- Python storage tests: python -m unittest discover -s tests -v
+- Web application: cd appearance/web, then npm ci, npm run build, and npm run lint.
+- Cloud Gateway: cd connection/cloud-gateway.
+- Local MCP Bridge: cd connection/mcp-bridge.
+
+See ARCHITECTURE.md for module boundaries, data flow, and security constraints.

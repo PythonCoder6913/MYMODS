@@ -1,9 +1,9 @@
 
 from copy import deepcopy
 
-from storage_data.models import MemoryEntry, MemoryScope
-from storage_operations.storage_base import StorageProvider
-from storage_operations.versioning_engine import VersioningEngine
+from storage.data.models import MemoryEntry, MemoryScope
+from storage.operations.storage_base import StorageProvider
+from storage.operations.versioning_engine import VersioningEngine
 
 
 class VersionedStorage:

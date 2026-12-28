@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
 
-from storage_data.models import MemoryEntry, MemoryScope, MemoryRelationship
+from storage.data.models import MemoryEntry, MemoryScope, MemoryRelationship
 from .storage_base import StorageProvider
 from .storage_recovery import StorageRecovery
 

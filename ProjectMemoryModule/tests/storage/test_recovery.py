@@ -5,9 +5,9 @@ import unittest
 
 from pathlib import Path
 
-from storage_data.models import MemoryEntry, MemoryScope
-from storage_operations.local_storage import LocalStorage
-from storage_operations.storage_recovery import StorageRecovery
+from storage.data.models import MemoryEntry, MemoryScope
+from storage.operations.local_storage import LocalStorage
+from storage.operations.storage_recovery import StorageRecovery
 
 
 class TestStorageRecovery(unittest.TestCase):

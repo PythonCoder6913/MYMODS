@@ -5,8 +5,8 @@ import unittest
 from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import patch
 
-from storage_data.version_repository import LocalVersionRepository
-from storage_operations.versioning_engine import VersioningEngine
+from storage.data.version_repository import LocalVersionRepository
+from storage.operations.versioning_engine import VersioningEngine
 
 
 class TestVersioning(unittest.TestCase):
