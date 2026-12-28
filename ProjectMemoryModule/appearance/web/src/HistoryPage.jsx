@@ -15,7 +15,7 @@ import {
 	reconstructWorkspaceAtVersion,
 	restoreChangeSet,
 	restoreWorkspaceVersion,
-} from "./storage/versionRepository";
+} from "../../../storage/web/versionRepository.js";
 import "./HistoryPage.css";
 import { cloudConfig } from "../../../connection/web/cloud/cloudConfig";
 import { cloudFetch } from "../../../connection/web/cloud/supabaseClient";

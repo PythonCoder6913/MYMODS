@@ -29,7 +29,7 @@ import {
 	saveProviderInstallation,
 	saveProviderPermissions,
 	saveProviderRecord,
-} from "./storage/providerRegistry";
+} from "../../../connection/web/providerRegistry.js";
 import { inspectProviderArchive } from "../../../connection/web/providerPackageInstaller";
 import { createRestProviderPackage } from "../../../connection/web/restProviderAdapter";
 import { createJavaScriptProviderRuntime } from "../../../connection/web/providerRuntime";
