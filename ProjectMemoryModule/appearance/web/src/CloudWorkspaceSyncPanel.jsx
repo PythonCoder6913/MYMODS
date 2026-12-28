@@ -132,7 +132,7 @@ export default function CloudWorkspaceSyncPanel({ projects = [], memories = [] }
 			});
 			setEnabled(true);
 			window.dispatchEvent(new Event("pmm:cloud-sync-preferences-changed"));
-			const result = await uploadSnapshot();
+			await uploadSnapshot();
 			setMessage("Cloud Sync enabled. Your selected data is now available to authorized connections.");
 			setConsentChecked(false);
 		} catch (syncError) {
