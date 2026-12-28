@@ -132,3 +132,9 @@
 .cloud-pairing-issued>small{color:var(--muted);font-size:10px}
 .cloud-pairing-issued>code{display:block;box-sizing:border-box;width:100%;padding:10px;border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--text);font-size:11px;overflow-wrap:anywhere;user-select:all}
 .cloud-pairing-issued>.primary-button{display:inline-flex;align-items:center;gap:7px}
+
+.connection-wide-field textarea,.connection-wide-field select{width:100%;box-sizing:border-box;padding:10px;border:1px solid var(--border);border-radius:7px;background:var(--bg);color:var(--text);font:inherit;font-size:12px;outline:none}
+.connection-wide-field textarea:focus,.connection-wide-field select:focus{border-color:var(--accent)}
+.connection-wide-field textarea{resize:vertical;min-height:76px}
+.connection-scope-options-vertical{flex-direction:column;align-items:flex-start;gap:11px}
+.connection-empty-hint{color:var(--muted);font-size:10px;font-weight:400}
