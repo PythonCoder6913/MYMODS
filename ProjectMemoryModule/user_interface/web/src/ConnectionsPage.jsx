@@ -20,6 +20,7 @@ const CATALOG = [
 
 const EMPTY_FORM = {
 	name: "",
+	description: "",
 	category: "ai",
 	source: "custom",
 	catalogId: "",
@@ -28,6 +29,7 @@ const EMPTY_FORM = {
 	authType: "none",
 	scopeMode: "all",
 	projectIds: [],
+	folderIds: [],
 	memoryIds: [],
 	permissions: { read: true, change: false },
 	retrievalMode: "automatic",
@@ -50,6 +52,7 @@ export default function ConnectionsPage() {
 	const [connections, setConnections] = useState([]);
 	const [projects, setProjects] = useState([]);
 	const [memories, setMemories] = useState([]);
+	const [folders, setFolders] = useState([]);
 	const [loading, setLoading] = useState(true);
 	const [error, setError] = useState("");
 	const [search, setSearch] = useState("");
@@ -71,11 +74,15 @@ export default function ConnectionsPage() {
 				getAllConnections(),
 				projectRepository.getAll()
 			]);
-			const memoryGroups = await Promise.all(loadedProjects.map((project) => memoryRepository.getAllMemories(project.id)));
+			const [memoryGroups, folderGroups] = await Promise.all([
+				Promise.all(loadedProjects.map((project) => memoryRepository.getAllMemories(project.id))),
+				Promise.all(loadedProjects.map((project) => memoryRepository.getAllFolders(project.id)))
+			]);
 			setError("");
 			setConnections(saved);
 			setProjects(loadedProjects);
 			setMemories(memoryGroups.flat());
+			setFolders(folderGroups.flat());
 		} catch (loadError) {
 			console.error("Failed to load Connections:", loadError);
 			setError(loadError.message || "Could not load Connections.");
@@ -117,7 +124,14 @@ export default function ConnectionsPage() {
 	function startEdit(connection) {
 		setEditingId(connection.id);
 		setFormError("");
-		setForm({ ...EMPTY_FORM, ...connection, permissions: { read: true, change: false, ...(connection.permissions || {}) } });
+		setForm({
+			...EMPTY_FORM,
+			...connection,
+			projectIds: connection.projectIds || [],
+			folderIds: connection.folderIds || [],
+			memoryIds: connection.memoryIds || [],
+			permissions: { read: true, change: false, ...(connection.permissions || {}) }
+		});
 		setView("editor");
 	}
 
@@ -140,11 +154,15 @@ export default function ConnectionsPage() {
 			return;
 		}
 		if (form.scopeMode === "projects" && !form.projectIds.length) {
-			setFormError("Choose at least one Project for this connection.");
+			setFormError("Choose a project for this connection.");
+			return;
+		}
+		if (form.scopeMode === "folders" && !form.folderIds.length) {
+			setFormError("Choose a folder for this connection.");
 			return;
 		}
 		if (form.scopeMode === "memories" && !form.memoryIds.length) {
-			setFormError("Choose at least one Memory for this connection.");
+			setFormError("Choose a memory for this connection.");
 			return;
 		}
 		const endpointError = validateEndpoint(form.endpoint, form.protocol, form.catalogId);
@@ -162,6 +180,7 @@ export default function ConnectionsPage() {
 				...form,
 				id: editingId || undefined,
 				projectIds: form.scopeMode === "projects" ? form.projectIds : [],
+				folderIds: form.scopeMode === "folders" ? form.folderIds : [],
 				memoryIds: form.scopeMode === "memories" ? form.memoryIds : [],
 				status: "configured"
 			});
@@ -255,55 +274,56 @@ export default function ConnectionsPage() {
 				<form className="connection-editor" onSubmit={handleSave}>
 					<section className="connection-editor-section">
 						<h2>Connection details</h2>
-						<div className="connection-form-grid">
-							<label>Connection name<input value={form.name} onChange={(event) => updateForm("name", event.target.value)} placeholder="e.g. My ChatGPT connection" /></label>
-							<label>Connection category<select value={form.category} onChange={(event) => updateForm("category", event.target.value)}><option value="ai">AI client</option><option value="service">External service</option></select></label>
-							<label>Protocol<select value={form.protocol} onChange={(event) => updateForm("protocol", event.target.value)}><option value="mcp">MCP</option><option value="rest">REST API</option><option value="sdk">SDK</option></select></label>
-							<label>Authentication<select value={form.authType} onChange={(event) => updateForm("authType", event.target.value)}><option value="none">Not configured</option><option value="oauth2">OAuth 2.0</option><option value="api-key">API key</option><option value="token">Access token</option></select></label>
-						</div>
-						<label className="connection-wide-field">Endpoint URL{form.catalogId === "chatgpt" && <span className="muted"> (optional during initial setup)</span>}<input value={form.endpoint} onChange={(event) => updateForm("endpoint", event.target.value)} placeholder={form.catalogId === "chatgpt" ? "Use the PMM Cloud Gateway MCP endpoint" : "https://example.com/mcp"} /></label>
-						{form.catalogId === "chatgpt" && <p className="connection-note"><CircleHelp size={15} /> For a remote AI client, use the PMM Cloud Gateway MCP endpoint and the Bearer credential issued after pairing. The client must support remote MCP transport and Bearer authentication. Other clients can use the REST API or a compatible adapter.</p>}
-						<p className="connection-note"><CircleHelp size={15} /> Saving this form stores configuration only. It does not establish a live connection or store credentials.</p>
+						<label className="connection-wide-field">Name<input value={form.name} onChange={(event) => updateForm("name", event.target.value)} placeholder="Give this connection a name" maxLength={80} /></label>
+						<label className="connection-wide-field">Description<textarea value={form.description || ""} onChange={(event) => updateForm("description", event.target.value)} placeholder="What is this connection for?" rows={3} /></label>
 					</section>
 
 					<section className="connection-editor-section">
-						<h2>Memory access scope</h2>
-						<p className="muted">Choose exactly which Local memories this connection may access.</p>
-						<div className="connection-scope-options">
-							<label><input type="radio" name="scope" checked={form.scopeMode === "all"} onChange={() => updateForm("scopeMode", "all")} /> Entire workspace</label>
-							<label><input type="radio" name="scope" checked={form.scopeMode === "projects"} onChange={() => updateForm("scopeMode", "projects")} /> Selected Projects</label>
-							<label><input type="radio" name="scope" checked={form.scopeMode === "memories"} onChange={() => updateForm("scopeMode", "memories")} /> Selected Memories</label>
+						<h2>Range</h2>
+						<div className="connection-scope-options connection-scope-options-vertical">
+							<label><input type="radio" name="connection-range" checked={form.scopeMode === "all"} onChange={() => updateForm("scopeMode", "all")} /> Entire workspace</label>
+							<label><input type="radio" name="connection-range" checked={form.scopeMode === "projects"} onChange={() => updateForm("scopeMode", "projects")} /> Only selected project</label>
+							<label><input type="radio" name="connection-range" checked={form.scopeMode === "folders"} onChange={() => updateForm("scopeMode", "folders")} /> Only selected folder</label>
+							<label><input type="radio" name="connection-range" checked={form.scopeMode === "memories"} onChange={() => updateForm("scopeMode", "memories")} /> Only selected memory</label>
 						</div>
 						{form.scopeMode === "projects" && (
-							<div className="connection-choice-list">
-								{projects.length === 0 ? <p className="muted">No Projects exist yet.</p> : projects.map((project) => (
-									<label key={project.id}><input type="checkbox" checked={form.projectIds.includes(project.id)} onChange={() => toggleScopeItem("projectIds", project.id)} /><span><strong>{project.name}</strong><small>{project.description || "No description"}</small></span></label>
-								))}
-							</div>
+							<label className="connection-wide-field">Project
+								<select value={form.projectIds[0] || ""} onChange={(event) => updateForm("projectIds", event.target.value ? [event.target.value] : [])}>
+									<option value="">Choose a project</option>
+									{projects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}
+								</select>
+								{projects.length === 0 && <small className="connection-empty-hint">No project</small>}
+							</label>
+						)}
+						{form.scopeMode === "folders" && (
+							<label className="connection-wide-field">Folder
+								<select value={form.folderIds[0] || ""} onChange={(event) => updateForm("folderIds", event.target.value ? [event.target.value] : [])}>
+									<option value="">Choose a folder</option>
+									{folders.map((folder) => <option key={folder.id} value={folder.id}>{folder.name || "Untitled Folder"}{projects.find((project) => project.id === folder.projectId)?.name ? " · " + projects.find((project) => project.id === folder.projectId).name : ""}</option>)}
+								</select>
+								{folders.length === 0 && <small className="connection-empty-hint">No folder</small>}
+							</label>
 						)}
 						{form.scopeMode === "memories" && (
-							<div className="connection-choice-list">
-								{memories.length === 0 ? <p className="muted">No Memories exist yet.</p> : memories.map((memory) => (
-									<label key={memory.id}><input type="checkbox" checked={form.memoryIds.includes(memory.id)} onChange={() => toggleScopeItem("memoryIds", memory.id)} /><span><strong>{memory.title}</strong><small>{projects.find((project) => project.id === memory.projectId)?.name || "Unknown Project"}</small></span></label>
-								))}
-							</div>
+							<label className="connection-wide-field">Memory
+								<select value={form.memoryIds[0] || ""} onChange={(event) => updateForm("memoryIds", event.target.value ? [event.target.value] : [])}>
+									<option value="">Choose a memory</option>
+									{memories.map((memory) => <option key={memory.id} value={memory.id}>{memory.title || "Untitled Memory"}</option>)}
+								</select>
+								{memories.length === 0 && <small className="connection-empty-hint">No memory</small>}
+							</label>
 						)}
 					</section>
 
 					<section className="connection-editor-section">
-						<h2>Permissions and retrieval</h2>
+						<h2>Permission</h2>
 						<div className="connection-permissions">
-							<label><input type="checkbox" checked={form.permissions.read} onChange={(event) => updateForm("permissions", { ...form.permissions, read: event.target.checked })} /><span><strong>Read</strong><small>Search and retrieve permitted Memories.</small></span></label>
-							<label><input type="checkbox" checked={form.permissions.change} onChange={(event) => updateForm("permissions", { ...form.permissions, change: event.target.checked })} /><span><strong>Change</strong><small>Create, update and delete Memories within the permitted scope.</small></span></label>
+							<label><input type="checkbox" checked={form.permissions.read} onChange={(event) => updateForm("permissions", { ...form.permissions, read: event.target.checked })} /><span><strong>Read</strong></span></label>
+							<label title="Edit access is not available until scoped write support is added."><input type="checkbox" checked={false} disabled /><span><strong>Edit</strong><small>Not available yet</small></span></label>
 						</div>
-						<div className="connection-form-grid">
-							<label>Retrieval behavior<select value={form.retrievalMode} onChange={(event) => updateForm("retrievalMode", event.target.value)}><option value="automatic">Automatic retrieval</option><option value="manual">Only when requested</option></select></label>
-							<label>Maximum results<select value={form.topK} onChange={(event) => updateForm("topK", Number(event.target.value))}><option value={3}>3 Memories</option><option value={5}>5 Memories</option><option value={10}>10 Memories</option><option value={20}>20 Memories</option></select></label>
-						</div>
-						<p className="connection-note"><ShieldCheck size={15} /> Permissions are stored per connection. Automatic retrieval will only work after a real protocol bridge is connected.</p>
 					</section>
 					{formError && <p className="connection-form-error">{formError}</p>}
-					<div className="connection-editor-actions"><button type="button" className="secondary-button" onClick={() => setView("catalog")}>Cancel</button><button type="submit" className="primary-button" disabled={saving}>{saving ? "Saving..." : "Save configuration"}</button></div>
+					<div className="connection-editor-actions"><button type="button" className="secondary-button" onClick={() => setView("catalog")}>Cancel</button><button type="submit" className="primary-button" disabled={saving}>{saving ? "Saving..." : "Save connection"}</button></div>
 				</form>
 			</div>
 		);
