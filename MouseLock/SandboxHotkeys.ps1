@@ -237,8 +237,10 @@ public static class GuestMouseLock {
                                     mousePtr, typeof(GuestRawMouse));
                             lastX = mouse.LastX;
                             lastY = mouse.LastY;
-                            if (active && (mouse.LastX != 0 || mouse.LastY != 0))
-                                RecenterForegroundWindow();
+                            // Keep the relative deltas available, but do not warp
+                            // the cursor for every packet. Per-packet SetCursorPos
+                            // cancels legacy mouse movement and freezes many cameras.
+                            // The game must receive the original mouse movement.
                         }
                     }
                 }
