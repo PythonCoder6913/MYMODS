@@ -133,8 +133,15 @@ public static class HostMouseLock {
     }
 
     public static void StopLock() {
+        Thread oldWorker;
         lock (gate) {
             active = false;
+            oldWorker = worker;
+            worker = null;
+        }
+        if (oldWorker != null && oldWorker.IsAlive &&
+            Thread.CurrentThread != oldWorker) oldWorker.Join(700);
+        lock (gate) {
             Release();
             hasLastRect = false;
             target = IntPtr.Zero;
