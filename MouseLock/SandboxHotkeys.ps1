@@ -129,6 +129,8 @@ public static class GuestMouseLock {
     static extern bool IsWindowVisible(IntPtr hwnd);
     [DllImport("user32.dll")]
     static extern bool IsIconic(IntPtr hwnd);
+    [DllImport("user32.dll", SetLastError=true)]
+    static extern bool GetCursorPos(out GuestPoint point);
 
     [StructLayout(LayoutKind.Sequential)]
     struct GuestRect {
@@ -143,6 +145,8 @@ public static class GuestMouseLock {
     static uint threadId;
     static Exception startupError;
     static int lastX, lastY;
+    static volatile bool lockRunning;
+    static Thread lockThread;
 
     public static int LastDeltaX { get { return lastX; } }
     public static int LastDeltaY { get { return lastY; } }
@@ -269,13 +273,53 @@ public static class GuestMouseLock {
             SetCursorPos(center.X, center.Y);
     }
 
+    static void CursorLockLoop() {
+        // Keep cursor centered on a separate worker. Do not warp from WM_INPUT:
+        // that can interrupt games while they process the same mouse packet.
+        while (lockRunning && active) {
+            IntPtr target = GetForegroundWindow();
+            if (target != IntPtr.Zero && IsWindowVisible(target) && !IsIconic(target)) {
+                GuestRect rect;
+                if (GetClientRect(target, out rect) && rect.Right > rect.Left && rect.Bottom > rect.Top) {
+                    GuestPoint center = new GuestPoint();
+                    center.X = (rect.Left + rect.Right) / 2;
+                    center.Y = (rect.Top + rect.Bottom) / 2;
+                    if (ClientToScreen(target, ref center)) {
+                        GuestPoint cursor;
+                        if (GetCursorPos(out cursor) &&
+                            (Math.Abs(cursor.X - center.X) > 1 || Math.Abs(cursor.Y - center.Y) > 1)) {
+                            SetCursorPos(center.X, center.Y);
+                        }
+                    }
+                }
+            }
+            Thread.Sleep(4);
+        }
+    }
+
     public static void SetActive(bool value) {
         active = value;
-        if (value) RecenterForegroundWindow();
+        if (value) {
+            RecenterForegroundWindow();
+            if (lockThread == null || !lockThread.IsAlive) {
+                lockRunning = true;
+                lockThread = new Thread(CursorLockLoop);
+                lockThread.IsBackground = true;
+                lockThread.Name = "MYMODS-Sandbox-CursorLock";
+                lockThread.Start();
+            }
+        } else {
+            lockRunning = false;
+            if (lockThread != null && lockThread.IsAlive &&
+                Thread.CurrentThread != lockThread) lockThread.Join(500);
+        }
     }
 
     public static void Stop() {
         active = false;
+        lockRunning = false;
+        if (lockThread != null && lockThread.IsAlive &&
+            Thread.CurrentThread != lockThread) lockThread.Join(500);
         running = false;
         if (threadId != 0)
             PostThreadMessage(threadId, WM_QUIT, UIntPtr.Zero, IntPtr.Zero);
