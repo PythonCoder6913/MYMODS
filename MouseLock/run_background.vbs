@@ -1,5 +1,8 @@
 Set WshShell = CreateObject("WScript.Shell")
 
-WshShell.Run """C:\Users\bachn\MYMODS\.venv\Scripts\pythonw.exe"" ""C:\Users\bachn\MYMODS\MouseLock\listener.py""", 0, False
+scriptPath = "C:\Users\bachn\MYMODS\MouseLock\HostMouseLock.ps1"
+command = "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File """ & scriptPath & """"
+
+WshShell.Run command, 0, False
 
 Set WshShell = Nothing
