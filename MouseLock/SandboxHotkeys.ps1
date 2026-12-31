@@ -300,9 +300,9 @@ public static class GuestMouseLock {
     public static void SetActive(bool value) {
         active = value;
         if (value) {
+            lockRunning = true;
             RecenterForegroundWindow();
             if (lockThread == null || !lockThread.IsAlive) {
-                lockRunning = true;
                 lockThread = new Thread(CursorLockLoop);
                 lockThread.IsBackground = true;
                 lockThread.Name = "MYMODS-Sandbox-CursorLock";
