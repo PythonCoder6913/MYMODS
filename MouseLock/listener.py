@@ -1,4 +1,3 @@
-
 import ctypes
 import logging
 from pathlib import Path
@@ -10,6 +9,7 @@ import center_lock
 
 # Windows message constants
 WM_HOTKEY = 0x0312
+ERROR_ALREADY_EXISTS = 183
 
 VK_F8 = 0x77
 VK_F9 = 0x78
@@ -20,6 +20,9 @@ HOTKEY_UNLOCK = 2
 HOTKEY_EXIT = 3
 
 MOD_NOREPEAT = 0x4000
+
+# One listener per Windows logon session.
+MUTEX_NAME = "Local\\MYMODS_MouseLock_Listener"
 
 
 class POINT(ctypes.Structure):
@@ -40,6 +43,16 @@ class MSG(ctypes.Structure):
         ("lPrivate", wintypes.DWORD)
     ]
 
+
+kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+kernel32.CreateMutexW.argtypes = [
+    wintypes.LPVOID, wintypes.BOOL, wintypes.LPCWSTR
+]
+kernel32.CreateMutexW.restype = wintypes.HANDLE
+kernel32.ReleaseMutex.argtypes = [wintypes.HANDLE]
+kernel32.ReleaseMutex.restype = wintypes.BOOL
+kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+kernel32.CloseHandle.restype = wintypes.BOOL
 
 user32 = ctypes.WinDLL("user32", use_last_error=True)
 
@@ -73,6 +86,40 @@ logging.basicConfig(
 )
 
 locked = False
+
+
+def acquire_single_instance():
+    """Acquire the named mutex; return None if another listener owns it."""
+    handle = kernel32.CreateMutexW(None, True, MUTEX_NAME)
+
+    if not handle:
+        raise ctypes.WinError(ctypes.get_last_error())
+
+    if ctypes.get_last_error() == ERROR_ALREADY_EXISTS:
+        kernel32.CloseHandle(handle)
+        logging.warning("Another MouseLock listener is already running")
+        return None
+
+    logging.info("Single-instance mutex acquired")
+    return handle
+
+
+def release_single_instance(handle):
+    if not handle:
+        return
+
+    if not kernel32.ReleaseMutex(handle):
+        logging.warning(
+            "ReleaseMutex failed: %s",
+            ctypes.get_last_error()
+        )
+
+    if not kernel32.CloseHandle(handle):
+        logging.warning(
+            "CloseHandle failed: %s",
+            ctypes.get_last_error()
+        )
+
 
 def lock_system():
     global locked
@@ -116,6 +163,7 @@ def unlock_system():
     locked = False
     logging.info("MouseLock DEACTIVATED")
 
+
 def shutdown_all():
     logging.info("Shutting down all modules...")
 
@@ -142,6 +190,11 @@ def shutdown_all():
 
 
 def main():
+    mutex_handle = acquire_single_instance()
+
+    if not mutex_handle:
+        return
+
     hotkeys = [
         (HOTKEY_LOCK, VK_F8, "F8"),
         (HOTKEY_UNLOCK, VK_F9, "F9"),
@@ -204,6 +257,7 @@ def main():
         for hotkey_id in registered:
             user32.UnregisterHotKey(None, hotkey_id)
 
+        release_single_instance(mutex_handle)
         logging.info("Listener stopped")
 
 
