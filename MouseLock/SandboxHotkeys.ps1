@@ -287,13 +287,13 @@ public static class GuestMouseLock {
                     if (ClientToScreen(target, ref center)) {
                         GuestPoint cursor;
                         if (GetCursorPos(out cursor) &&
-                            (Math.Abs(cursor.X - center.X) > 1 || Math.Abs(cursor.Y - center.Y) > 1)) {
+                            (cursor.X != center.X || cursor.Y != center.Y)) {
                             SetCursorPos(center.X, center.Y);
                         }
                     }
                 }
             }
-            Thread.Sleep(4);
+            Thread.Sleep(1);
         }
     }
 
