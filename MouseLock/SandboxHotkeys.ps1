@@ -129,6 +129,8 @@ public static class GuestMouseLock {
     static extern bool IsWindowVisible(IntPtr hwnd);
     [DllImport("user32.dll")]
     static extern bool IsIconic(IntPtr hwnd);
+    [DllImport("user32.dll")]
+    static extern int GetSystemMetrics(int index);
     [DllImport("user32.dll", SetLastError=true)]
     static extern bool GetCursorPos(out GuestPoint point);
 
@@ -258,39 +260,38 @@ public static class GuestMouseLock {
     }
 
     static void RecenterForegroundWindow() {
-        IntPtr target = GetForegroundWindow();
-        if (target == IntPtr.Zero || !IsWindowVisible(target) || IsIconic(target))
-            return;
-
-        GuestRect rect;
-        if (!GetClientRect(target, out rect)) return;
-        if (rect.Right <= rect.Left || rect.Bottom <= rect.Top) return;
-
-        GuestPoint center = new GuestPoint();
-        center.X = (rect.Left + rect.Right) / 2;
-        center.Y = (rect.Top + rect.Bottom) / 2;
-        if (ClientToScreen(target, ref center))
-            SetCursorPos(center.X, center.Y);
+        // Start at the center of the Sandbox desktop, not the foreground
+        // window's client area. The allowed region is desktop-relative.
+        int width = GetSystemMetrics(0);
+        int height = GetSystemMetrics(1);
+        if (width > 0 && height > 0)
+            SetCursorPos(width / 2, height / 2);
     }
 
     static void CursorLockLoop() {
-        // Keep cursor centered on a separate worker. Do not warp from WM_INPUT:
-        // that can interrupt games while they process the same mouse packet.
+        // Keep the pointer inside a centered region that is 1/4 of the
+        // Sandbox desktop width and height. Only clamp when outside the
+        // region; never recenter on every mouse movement. Raw Input remains
+        // registered independently so the game can keep receiving deltas.
         while (lockRunning && active) {
-            IntPtr target = GetForegroundWindow();
-            if (target != IntPtr.Zero && IsWindowVisible(target) && !IsIconic(target)) {
-                GuestRect rect;
-                if (GetClientRect(target, out rect) && rect.Right > rect.Left && rect.Bottom > rect.Top) {
-                    GuestPoint center = new GuestPoint();
-                    center.X = (rect.Left + rect.Right) / 2;
-                    center.Y = (rect.Top + rect.Bottom) / 2;
-                    if (ClientToScreen(target, ref center)) {
-                        GuestPoint cursor;
-                        if (GetCursorPos(out cursor) &&
-                            (cursor.X != center.X || cursor.Y != center.Y)) {
-                            SetCursorPos(center.X, center.Y);
-                        }
-                    }
+            int width = GetSystemMetrics(0);
+            int height = GetSystemMetrics(1);
+            if (width > 0 && height > 0) {
+                int centerX = width / 2;
+                int centerY = height / 2;
+                int halfRegionWidth = Math.Max(1, width / 8);
+                int halfRegionHeight = Math.Max(1, height / 8);
+                int minX = centerX - halfRegionWidth;
+                int maxX = centerX + halfRegionWidth;
+                int minY = centerY - halfRegionHeight;
+                int maxY = centerY + halfRegionHeight;
+
+                GuestPoint cursor;
+                if (GetCursorPos(out cursor)) {
+                    int clampedX = Math.Max(minX, Math.Min(maxX, cursor.X));
+                    int clampedY = Math.Max(minY, Math.Min(maxY, cursor.Y));
+                    if (clampedX != cursor.X || clampedY != cursor.Y)
+                        SetCursorPos(clampedX, clampedY);
                 }
             }
             Thread.Sleep(1);
