@@ -366,7 +366,7 @@ public static class NativeHotkeys {
 $hotkeys = @(
     @{ Id = 1; Key = 0x77; Name = 'F8' },
     @{ Id = 2; Key = 0x78; Name = 'F9' },
-    @{ Id = 3; Key = 0x1B; Name = 'ESC' }
+    @{ Id = 3; Key = 0x79; Name = 'F10' }
 )
 $registered = @()
 $utf8 = New-Object System.Text.UTF8Encoding($false)
@@ -389,7 +389,7 @@ try {
         $registered += $hotkey.Id
     }
 
-    Write-Host 'Sandbox MouseLock ready. F8 = guest lock, F9 = guest unlock, ESC = exit.'
+    Write-Host 'Sandbox MouseLock ready. F8 = guest lock, F9 = guest unlock, F10 = exit.'
     $message = New-Object NativeMessage
     while ($true) {
         $result = [NativeHotkeys]::GetMessage(
