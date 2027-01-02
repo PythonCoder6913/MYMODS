@@ -1,4 +1,4 @@
-""""Live visual preview for the MYMODS virtual joystick prototype.
+"""Live visual preview for the MYMODS virtual joystick prototype.
 
 Run from the repository root:
     .venv\\Scripts\\python.exe MouseLock\\VirtualJoystick\\preview.py
