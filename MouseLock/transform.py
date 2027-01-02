@@ -8,7 +8,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 import math
 
-from Joystick.joystick import JoystickState
+try:  # Support both "MouseLock.transform" and MouseLock-on-sys.path imports.
+    from .Joystick.joystick import JoystickState
+except ImportError:
+    from Joystick.joystick import JoystickState
 
 
 @dataclass(frozen=True)
