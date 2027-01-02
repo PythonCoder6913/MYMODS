@@ -1,9 +1,14 @@
 import math
 import unittest
 
-from Joystick.joystick import VirtualJoystick
-from Joystick.joystick_bag import JoystickBag
-from transform import transform_state
+try:
+    from .Joystick.joystick import VirtualJoystick
+    from .Joystick.joystick_bag import JoystickBag
+    from .transform import transform_state
+except ImportError:
+    from Joystick.joystick import VirtualJoystick
+    from Joystick.joystick_bag import JoystickBag
+    from transform import transform_state
 
 
 class JoystickBagTests(unittest.TestCase):
