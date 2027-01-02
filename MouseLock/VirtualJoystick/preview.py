@@ -1,4 +1,4 @@
-"""Live visual preview for the MYMODS virtual joystick prototype.
+""""Live visual preview for the MYMODS virtual joystick prototype.
 
 Run from the repository root:
     .venv\\Scripts\\python.exe MouseLock\\VirtualJoystick\\preview.py
@@ -18,6 +18,7 @@ sys.path.insert(0, str(MOUSELOCK_DIR))
 import raw_input  # noqa: E402
 from VirtualJoystick.engine import VirtualJoystick  # noqa: E402
 
+
 class JoystickPreview:
     def __init__(self, root: tk.Tk) -> None:
         self.root = root
@@ -28,8 +29,15 @@ class JoystickPreview:
         self.center = self.canvas_size / 2
         self.bag_radius = 165.0
         self.stick_radius = 10.0
+
+        # The real bag radius is one quarter of the center-to-nearest-edge
+        # distance: one eighth of the smaller desktop dimension.
+        screen_w = root.winfo_screenwidth()
+        screen_h = root.winfo_screenheight()
+        self.screen_bag_radius = min(screen_w, screen_h) / 8.0
+        self.display_scale = self.bag_radius / self.screen_bag_radius
         self.joystick = VirtualJoystick(
-            self.bag_radius, delta_to_position=1.0, return_rate=8.0,
+            self.screen_bag_radius, delta_to_position=1.0, return_rate=8.0,
             delta_reference=1600.0, delta_weight=0.35, response_gamma=1.0
         )
         self.last_tick = time.perf_counter()
@@ -120,10 +128,11 @@ class JoystickPreview:
 
     def update_display(self, dx: float, dy: float, dt: float) -> None:
         state = self.joystick.update(dx, dy, dt)
-        px, py = self.center + state.x, self.center + state.y
+        px = self.center + state.x * self.display_scale
+        py = self.center + state.y * self.display_scale
         self.canvas.coords(self.vector, self.center, self.center, px, py)
         self.canvas.coords(self.dot, px-10, py-10, px+10, py+10)
-        self.values["position"].set(f"x={state.x:7.1f}, y={state.y:7.1f} px")
+        self.values["position"].set(f"x={state.x:7.1f}, y={state.y:7.1f} units")
         self.values["direction"].set(f"{state.direction_deg:6.1f}°")
         self.values["position_speed"].set(f"{state.position_speed:.3f}")
         self.values["delta_speed"].set(f"{state.delta_speed:.3f}")
@@ -149,10 +158,12 @@ class JoystickPreview:
             raw_input.join(timeout=2)
         self.root.destroy()
 
+
 def main() -> None:
     root = tk.Tk()
     JoystickPreview(root)
     root.mainloop()
+
 
 if __name__ == "__main__":
     main()
